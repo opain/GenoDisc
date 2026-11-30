@@ -103,6 +103,7 @@ effectorUI <- function(id) {
       strong("Credible-set coding"), " flags loci whose signal is carried by a ",
       "protein-altering variant. Read them together with the fine-mapping evidence."),
     hr(),
+    uiOutput(ns("effector_gwas_ui")),
     tabsetPanel(
       id = ns("effector_tabs"),
 
@@ -240,13 +241,39 @@ effectorUI <- function(id) {
   )
 }
 
-effectorServer <- function(id, gwas_data, selected_gwas, config_flags) {
+effectorServer <- function(id, gwas_data, selected_gwas, config_flags,
+                           selected_gwas_multi = NULL) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
+    # Per-tab GWAS picker (multi-GWAS bundles only). Mirrors mod_mol_assoc.R:
+    # the shared selected_gwas() is pinned to the first GWAS, so each per-GWAS
+    # tab resolves its own selection.
+    if (!is.null(selected_gwas_multi)) {
+      output$effector_gwas_ui <- renderUI({
+        gwas_vec <- selected_gwas_multi()
+        req(length(gwas_vec) >= 1)
+        if (length(gwas_vec) < 2) return(NULL)   # no picker needed for a single-GWAS bundle
+        cur  <- isolate(input$effector_gwas)
+        keep <- if (!is.null(cur) && cur %in% gwas_vec) cur else gwas_vec[1L]
+        choices <- gwas_choices(gwas_data(), gwas_vec)
+        widest  <- max(nchar(names(choices)), 12L, na.rm = TRUE)
+        w_px    <- max(320L, as.integer(round(widest * 8.5)) + 60L)
+        div(style = sprintf("width: %dpx; margin-bottom: 10px;", w_px),
+            selectInput(session$ns("effector_gwas"), "GWAS:",
+                        choices = choices, selected = keep, multiple = FALSE, width = "100%"))
+      })
+    }
+
+    # Fallback for reads that fire before the picker widget is bound on the client.
+    .pick_eff_gwas <- function() {
+      v <- input$effector_gwas
+      if (is.null(v) || !nzchar(v)) selected_gwas() else v
+    }
+
     read_block <- function(block) {
       gd <- tryCatch(gwas_data(), error = function(e) NULL)
-      g  <- tryCatch(selected_gwas(), error = function(e) NULL)
+      g  <- tryCatch(.pick_eff_gwas(), error = function(e) NULL)
       if (is.null(gd) || is.null(g) || !nzchar(g)) return(NULL)
       tryCatch(gd_read(gd, g, block), error = function(e) NULL)
     }

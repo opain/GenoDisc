@@ -785,7 +785,8 @@ server <- function(input, output, session) {
                     selected_gwas_multi = shared$selected_gwas_multi,
                     comparison_mode     = shared$comparison_mode,
                     comparison_long     = comparison_long)
-  effectorServer("effector", shared$gwas_data, shared$selected_gwas, config_flags)
+  effectorServer("effector", shared$gwas_data, shared$selected_gwas, config_flags,
+                  selected_gwas_multi = shared$selected_gwas_multi)
   referencesServer("references", shared$gwas_data)
   configurationServer("configuration", shared$gwas_data)
 }
