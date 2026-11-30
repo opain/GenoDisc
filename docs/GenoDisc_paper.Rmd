@@ -1057,6 +1057,14 @@ ss[, (num) := lapply(.SD, function(x) as.numeric(fifelse(x == ".", NA_character_
 
 ss[, `:=`(N_CON = N - N_CAS)]
 
+ss$NEFF2<-4/((1/ss$N_CAS)+(1/(ss$N_CON)))
+# NEFF appears to be roughly half of what it should be (probably NEFF/2)
+# Noticed Bigdeli EAS sumstats are just reformatted version of PGC3 EAS GWAS
+# Looks like they have mislabelled NEFF/2 as NEFF there as well.
+# Email Bigdeli to ask
+# For now use NEFF*2, as this will be more accurate than estimating NEFF from NCAS and NCON due by accounting for sampling fraction within each cohort.
+
+ss$NEFF<-ss$NEFF*2
 ss<-ss[,c('CHR','BP','SNP','A1','A2','BETA','SE','P','FREQ','NEFF'), with = F]
 ss<-ss[ss$FREQ > 0.01 & ss$FREQ < 0.99,]
 
