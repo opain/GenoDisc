@@ -1,0 +1,1224 @@
+#' Build the bivariate-LDSC forest plot as a ggplot object.
+#'
+#' Shared by the on-screen renderPlot and the download handler so saved
+#' files match what's on screen. Returns `NULL` if there's no data.
+#'
+#' @param tab data.table with columns label, rg, rg_se, rg_p, rg_p_fdr.
+#' @param sort_choice one of "rg", "significance", "alphabetical".
+#' @param font_size,point_size,theme_fn,title standard plot-options params.
+# Columns that are always in the gencor results table (not offered as
+# facet options).
+GENCOR_CORE_COLS <- c("name", "label", "rg", "rg_se", "rg_p", "rg_p_fdr",
+                      "n_snps", "gcov_int")
+
+#' Detect facet-able extra columns in a gencor table (anything beyond the
+#' core LDSC output columns).
+detect_gencor_facet_cols <- function(tab) {
+  if (is.null(tab) || nrow(tab) == 0) return(character(0))
+  setdiff(names(tab), GENCOR_CORE_COLS)
+}
+
+build_gencor_plot <- function(tab, sort_choice = "rg", facet_by = NULL,
+                               font_size = 14, point_size = 5,
+                               theme_fn = ggplot2::theme_bw, title = "") {
+  if (is.null(tab) || nrow(tab) == 0) return(NULL)
+  dt <- data.table::as.data.table(tab)[!is.na(rg) & !is.na(rg_se)]
+  if (nrow(dt) == 0) return(NULL)
+  dt[, ci_lo := rg - 1.96 * rg_se]
+  dt[, ci_hi := rg + 1.96 * rg_se]
+  dt[, tier := data.table::fifelse(
+        !is.na(rg_p_fdr) & rg_p_fdr < 0.05, "FDR significant",
+        data.table::fifelse(!is.na(rg_p) & rg_p < 0.05, "Nominal (p < 0.05)",
+                                                        "Non-significant"))]
+  tier_levels <- c("FDR significant", "Nominal (p < 0.05)", "Non-significant")
+  dt[, tier := factor(tier, levels = tier_levels)]
+
+  # y-axis order — first factor level renders at the BOTTOM.
+  ord <- switch(sort_choice %||% "rg",
+    alphabetical = order(as.character(dt$label), decreasing = TRUE),
+    significance = order(-log10(pmax(dt$rg_p, 1e-300)), na.last = FALSE),
+    order(dt$rg))
+  dt[, label := factor(label, levels = as.character(label)[ord])]
+
+  # Optional facet column: bucket NA / empty into "Unknown".
+  use_facet <- !is.null(facet_by) && nzchar(facet_by) && facet_by %in% names(dt)
+  if (use_facet) {
+    vals <- as.character(dt[[facet_by]])
+    vals[is.na(vals) | vals == ""] <- "Unknown"
+    dt[[facet_by]] <- vals
+  }
+
+  tier_cols <- c("FDR significant"    = "#d62728",
+                 "Nominal (p < 0.05)" = "#ff7f0e",
+                 "Non-significant"    = "#7f7f7f")
+  tier_shapes <- c("FDR significant"    = 15,
+                   "Nominal (p < 0.05)" = 17,
+                   "Non-significant"    = 16)
+
+  # Ghost rows so the legend renders a glyph for every tier even when the
+  # data doesn't cover all three levels.
+  ghost <- data.table::data.table(
+    rg    = rep(dt$rg[1],    length(tier_levels)),
+    ci_lo = rep(dt$rg[1],    length(tier_levels)),
+    ci_hi = rep(dt$rg[1],    length(tier_levels)),
+    label = rep(dt$label[1], length(tier_levels)),
+    tier  = factor(tier_levels, levels = tier_levels)
+  )
+  if (use_facet) ghost[[facet_by]] <- dt[[facet_by]][1]
+
+  p <- ggplot2::ggplot(dt, ggplot2::aes(x = rg, y = label, colour = tier, shape = tier)) +
+    ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55") +
+    ggplot2::geom_point(data = ghost, size = point_size, alpha = 0) +
+    ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi), height = 0) +
+    ggplot2::geom_point(size = point_size) +
+    ggplot2::scale_colour_manual(values = tier_cols, limits = tier_levels,
+                                  drop = FALSE, name = NULL) +
+    ggplot2::scale_shape_manual(values = tier_shapes, limits = tier_levels,
+                                 drop = FALSE, name = NULL) +
+    ggplot2::guides(
+      colour = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1)),
+      shape  = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1))
+    ) +
+    ggplot2::labs(x = expression("Genetic correlation ("*r[g]*")"), y = NULL,
+                  title = if (nzchar(title)) title else NULL) +
+    theme_fn(base_size = font_size) +
+    ggplot2::theme(
+      legend.position = "top",
+      panel.grid.minor = ggplot2::element_blank(),
+      plot.title = ggplot2::element_text(hjust = 0.5, face = "bold")
+    )
+
+  # facet_grid rows with space="free_y" so each band is sized by its trait
+  # count, keeping row height constant. Strips render on the right (ggplot's
+  # default for row facets).
+  if (use_facet) {
+    p <- p +
+      ggplot2::facet_grid(rows = as.formula(paste0("`", facet_by, "` ~ .")),
+                          scales = "free_y", space = "free_y") +
+      ggplot2::theme(
+        strip.background.y = ggplot2::element_rect(fill = "grey93", colour = NA),
+        strip.text.y       = ggplot2::element_text(angle = 0, face = "bold")
+      )
+  }
+  p
+}
+
+# Horizontal forest plot of per-annotation heritability enrichment: enrichment on
+# the x-axis (dashed null at 1), annotation on y, 95% CI whiskers (est +/- 1.96*se).
+# Rows ordered by enrichment (largest at top); coloured by whether the CI excludes 1.
+# Shared by the SBayesRC enrichment view (and, later, SumHer). `est`/`se`/`label` are
+# column names in `df`.
+build_enrich_plot <- function(df, est = "Enrich", se = "SD", label = "Annotation",
+                               xlab = "Per-SNP h² enrichment",
+                               facet_var = NULL,
+                               font_size = 13, theme_fn = ggplot2::theme_bw, title = "") {
+  if (is.null(df) || nrow(df) == 0) return(NULL)
+  dt <- data.table::as.data.table(df)
+  dt[, enr    := suppressWarnings(as.numeric(get(est)))]
+  dt[, enr_se := suppressWarnings(as.numeric(get(se)))]
+  dt[, annot  := as.character(get(label))]
+  dt <- dt[is.finite(enr)]
+  if (nrow(dt) == 0) return(NULL)
+  dt[, ci_lo := enr - 1.96 * enr_se]
+  dt[, ci_hi := enr + 1.96 * enr_se]
+  dt[, sig := data.table::fifelse(
+        !is.na(ci_lo) & !is.na(ci_hi) & (ci_lo > 1 | ci_hi < 1),
+        "95% CI excludes 1", "Not significant")]
+  dt[, sig := factor(sig, levels = c("95% CI excludes 1", "Not significant"))]
+  # Order annotations by MEAN enrichment across GWAS so the shared y-axis is
+  # consistent when faceting multiple traits (largest enrichment at top).
+  ord <- dt[, .(m = mean(enr, na.rm = TRUE)), by = annot][order(m), annot]
+  dt[, annot := factor(annot, levels = ord)]
+  sig_cols <- c("95% CI excludes 1" = "#d62728", "Not significant" = "#7f7f7f")
+  p <- ggplot2::ggplot(dt, ggplot2::aes(x = enr, y = annot, colour = sig)) +
+    ggplot2::geom_vline(xintercept = 1, linetype = "dashed", colour = "grey55") +
+    ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi), height = 0, na.rm = TRUE) +
+    ggplot2::geom_point(size = 2.4, na.rm = TRUE) +
+    ggplot2::scale_colour_manual(values = sig_cols, drop = FALSE, name = NULL) +
+    ggplot2::labs(x = xlab, y = NULL, title = if (nzchar(title)) title else NULL) +
+    theme_fn(base_size = font_size) +
+    ggplot2::theme(legend.position = "top", panel.grid.minor = ggplot2::element_blank(),
+                   plot.title = ggplot2::element_text(hjust = 0.5, face = "bold"))
+  # One forest panel per GWAS when more than one trait is present.
+  if (!is.null(facet_var) && facet_var %in% names(dt) &&
+      length(unique(dt[[facet_var]])) > 1) {
+    p <- p + ggplot2::facet_wrap(stats::as.formula(paste("~", facet_var)),
+                                 nrow = 1, scales = "free_x")
+  }
+  p
+}
+
+# BLD-LDAK annotation labels for SumHer's opaque LDAK category codes (A1..A65 +
+# Base). Authoritative mapping from LDAK's own construction (ldak_bld/README +
+# dougspeed.com/bldldak): A1..A64 are the 64 BLD-LDAK annotations — baseline-LD
+# v2.1 annotations 1-58 and 69-74 in order (the 10 MAF bins excluded) — A65 is the
+# LDAK per-SNP weighting, and Base is all SNPs. Codes not found here fall back to
+# the raw code, so an unexpected tagging build degrades gracefully (never mislabels).
+.sumher_bld_labels <- local({
+  bld64 <- c(
+    "Coding_UCSC","Coding_UCSC.extend.500","Conserved_LindbladToh","Conserved_LindbladToh.extend.500",
+    "CTCF_Hoffman","CTCF_Hoffman.extend.500","DGF_ENCODE","DGF_ENCODE.extend.500",
+    "DHS_peaks_Trynka","DHS_Trynka","DHS_Trynka.extend.500","Enhancer_Andersson","Enhancer_Andersson.extend.500",
+    "Enhancer_Hoffman","Enhancer_Hoffman.extend.500","FetalDHS_Trynka","FetalDHS_Trynka.extend.500",
+    "H3K27ac_Hnisz","H3K27ac_Hnisz.extend.500","H3K27ac_PGC2","H3K27ac_PGC2.extend.500",
+    "H3K4me1_peaks_Trynka","H3K4me1_Trynka","H3K4me1_Trynka.extend.500","H3K4me3_peaks_Trynka",
+    "H3K4me3_Trynka","H3K4me3_Trynka.extend.500","H3K9ac_peaks_Trynka","H3K9ac_Trynka","H3K9ac_Trynka.extend.500",
+    "Intron_UCSC","Intron_UCSC.extend.500","PromoterFlanking_Hoffman","PromoterFlanking_Hoffman.extend.500",
+    "Promoter_UCSC","Promoter_UCSC.extend.500","Repressed_Hoffman","Repressed_Hoffman.extend.500",
+    "SuperEnhancer_Hnisz","SuperEnhancer_Hnisz.extend.500","TFBS_ENCODE","TFBS_ENCODE.extend.500",
+    "Transcr_Hoffman","Transcr_Hoffman.extend.500","TSS_Hoffman","TSS_Hoffman.extend.500",
+    "UTR_3_UCSC","UTR_3_UCSC.extend.500","UTR_5_UCSC","UTR_5_UCSC.extend.500",
+    "WeakEnhancer_Hoffman","WeakEnhancer_Hoffman.extend.500","Super_Enhancer_Vahedi","Super_Enhancer_Vahedi.extend.500",
+    "Typical_Enhancer_Vahedi","Typical_Enhancer_Vahedi.extend.500","GERP.NS","GERP.RSsup4",
+    "MAF_Adj_Predicted_Allele_Age","MAF_Adj_LLD_AFR","Recomb_Rate_10kb","Nucleotide_Diversity_10kb",
+    "Backgrd_Selection_Stat","CpG_Content_50kb")
+  stats::setNames(c(bld64, "LDAK weighting", "Base (all SNPs)"),
+                  c(paste0("A", seq_len(65)), "Base"))
+})
+
+# SNP-h² and rG tab
+#
+# A dedicated top-level tab that groups the LDSC SNP-based heritability
+# estimates and bivariate LDSC (genetic correlation) results. The LDSC
+# intercept lives on the GWAS QC tab (it is a QC-relevant metric).
+#
+# Two sub-tabs:
+#   - "SNP-based heritability" — DT table with h², SE, Z-score, and p-value,
+#      one row per GWAS. Same table for single- and multi-GWAS modes
+#      (single = one row).
+#   - "Genetic correlation (rG)" — single-GWAS forest plot or the cross-GWAS
+#      gencor matrix (compare mode).
+
+h2GencorUI <- function(id) {
+  ns <- NS(id)
+  tabPanel(
+    title = "SNP-h² & rG",
+    br(),
+    p("SNP-based heritability (LDSC, SBayesRC and SumHer) and cross-trait genetic correlations (bivariate LDSC). The three heritability methods assume different models, so their estimates are not expected to agree."),
+    hr(),
+    tabsetPanel(
+      id = ns("h2_gencor_tabs"),
+      tabPanel(
+        title = "LDSC",
+        value = "ldsc",
+        br(),
+        tabsetPanel(
+          id = ns("ldsc_tabs"),
+          tabPanel(
+            title = "SNP-based heritability",
+            value = "h2",
+            br(),
+            div(style = "max-width: 900px;",
+              DT::DTOutput(ns("h2_table"))
+            ),
+            br(),
+            uiOutput(ns("h2_legend"))
+          ),
+          tabPanel(
+            title = "Genetic correlation (rG)",
+            value = "gencor",
+            br(),
+            uiOutput(ns("gencor_ui"))
+          )
+        )
+      ),
+      tabPanel(
+        title = "SBayesRC",
+        value = "sbayesrc_r",
+        br(),
+        div(style = "max-width: 900px;",
+          DT::DTOutput(ns("sbayesrc_r_table"))
+        ),
+        br(),
+        uiOutput(ns("sbayesrc_r_legend")),
+        br(),
+        tags$details(class = "gd-details",
+          tags$summary("Functional-annotation h² enrichment"),
+          tags$div(class = "gd-details-body",
+            p(style = "color:#6c757d;",
+              "Per-SNP heritability enrichment across LDSC baseline-LD (v2.2) functional ",
+              "annotations, for the selected GWAS. Enrichment = the category's per-SNP h² ",
+              "divided by the genome-wide per-SNP h² (1 = no enrichment); whiskers are 95% CIs ",
+              "(enrichment ± 1.96·SD)."),
+            plotOutput(ns("sbayesrc_r_enrich_plot"), height = "auto"),
+            br(),
+            div(style = "max-width: 760px;", DT::DTOutput(ns("sbayesrc_r_enrich_table")))
+          )
+        ),
+        tags$div(style = "height: 1.5rem;")
+      ),
+      tabPanel(
+        title = "SumHer",
+        value = "sumher",
+        br(),
+        uiOutput(ns("sumher_warning")),
+        div(style = "max-width: 900px;",
+          DT::DTOutput(ns("sumher_table"))
+        ),
+        br(),
+        uiOutput(ns("sumher_legend")),
+        br(),
+        tags$details(class = "gd-details",
+          tags$summary("Functional-annotation h² enrichment"),
+          tags$div(class = "gd-details-body",
+            p(style = "color:#6c757d;",
+              "Heritability enrichment across the BLD-LDAK functional annotations, for the selected GWAS. ",
+              "Enrichment = the category's share of h² divided by its expected share (1 = no enrichment); ",
+              "whiskers are 95% CIs (enrichment ± 1.96·SE). Treat with the same caution as the SNP-h² above ",
+              "when reference coverage is low or the model did not converge."),
+            plotOutput(ns("sumher_enrich_plot"), height = "auto"),
+            br(),
+            div(style = "max-width: 760px;", DT::DTOutput(ns("sumher_enrich_table")))
+          )
+        ),
+        tags$div(style = "height: 1.5rem;")
+      )
+    )
+  )
+}
+
+h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
+                            selected_gwas_multi = NULL,
+                            comparison_mode = NULL) {
+  moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+
+    # Cross-GWAS gencor sub-module (registered unconditionally; self-guards
+    # on selected_gwas_multi being length >= 1).
+    if (!is.null(selected_gwas_multi)) {
+      gencor_compare_server("gencor_compare",
+                              gwas_data, selected_gwas_multi)
+    }
+
+    # -------------------------------------------------------------------
+    # SNP heritability table
+    # -------------------------------------------------------------------
+
+    h2_gwas_vec <- reactive({
+      req(gwas_data())
+      if (!is.null(comparison_mode) && isTRUE(comparison_mode())) {
+        selected_gwas_multi()
+      } else {
+        selected_gwas()
+      }
+    })
+
+    h2_data <- reactive({
+      req(gwas_data(), config_flags())
+      build_heritability_long(gwas_data(), h2_gwas_vec())
+    })
+
+    output$h2_table <- DT::renderDT({
+      req(config_flags())
+      cf <- config_flags()
+      if (!isTRUE(cf$ldsc)) {
+        return(NULL)
+      }
+      d <- h2_data()
+      if (is.null(d) || nrow(d) == 0) return(NULL)
+      # Wald Z and two-sided p from h² / SE. Both blow up when SE is 0
+      # so guard explicitly.
+      z <- ifelse(is.na(d$h2) | is.na(d$h2_se) | d$h2_se == 0,
+                   NA_real_, d$h2 / d$h2_se)
+      p <- ifelse(is.na(z), NA_real_, 2 * stats::pnorm(-abs(z)))
+      out <- data.frame(
+        GWAS            = d$gwas,
+        `SNP-h² (SE)`   = ifelse(is.na(d$h2), "—",
+                                   sprintf("%.3f (%.3f)", d$h2, d$h2_se)),
+        `Z`             = ifelse(is.na(z), "—", sprintf("%.2f", z)),
+        `P`             = ifelse(is.na(p), "—",
+                                   formatC(p, format = "g", digits = 3)),
+        check.names = FALSE, stringsAsFactors = FALSE
+      )
+      DT::datatable(
+        out, rownames = FALSE, escape = FALSE, selection = "none",
+        options = list(dom = "t", paging = FALSE, ordering = FALSE)
+      )
+    })
+
+    output$h2_legend <- renderUI({
+      req(config_flags())
+      cf <- config_flags()
+      if (!isTRUE(cf$ldsc)) {
+        return(div(
+          style = "background-color: #e9ecef; border-radius: 8px; padding: 60px 20px; text-align: center; color: #6c757d;",
+          tags$strong("LDSC not run"),
+          br(),
+          "Enable ldsc in the pipeline config to populate this view."
+        ))
+      }
+      gd_legend(list(
+        "SNP-h²"          = paste0(
+          "SNP-based heritability — the proportion of trait variance ",
+          "explained by common SNPs, estimated by LD-score regression on ",
+          "the observed scale. Standard error in brackets."),
+        "Z"               = paste0(
+          "Wald Z-score for SNP-h² (h² divided by its standard error). ",
+          "Large positive values are strong evidence that heritability > 0."),
+        "P"               = paste0(
+          "Two-sided p-value derived from Z, testing SNP-h² ≠ 0. Not a ",
+          "test against any biologically meaningful null (h² is bounded ",
+          "at 0), but useful as a quick signal-to-noise indicator."),
+        "See also"        = paste0(
+          "The LDSC intercept — a QC-relevant statistic — is shown on ",
+          "the GWAS QC tab.")
+      ))
+    })
+
+    # -------------------------------------------------------------------
+    # SBayesRC (R package): same model via the SBayesRC R package (faster
+    # engine). Posterior mean + SD from <prefix>.par (no MCMC trace, so no
+    # mode / HPD / density). Parsed into gwas_qc$sbayesrc_r_dat$val.
+    # -------------------------------------------------------------------
+
+    output$sbayesrc_r_table <- DT::renderDT({
+      req(gwas_data(), config_flags())
+      cf <- config_flags()
+      if (!isTRUE(cf$sbayesrc_r)) return(NULL)
+      gvec <- h2_gwas_vec()
+      if (is.null(gvec) || length(gvec) == 0) return(NULL)
+      rows <- lapply(gvec, function(g) {
+        v <- tryCatch(gd_read(gwas_data(), g, "gwas_qc")$sbayesrc_r_dat$val,
+                      error = function(e) NULL)
+        if (is.null(v)) return(NULL)
+        data.frame(
+          GWAS                   = g,
+          `SNP-h² (mean (SD))`   = if (is.null(v$h2_mean) || is.na(v$h2_mean)) "—" else sprintf("%.3f (%.3f)", v$h2_mean, v$h2_sd),
+          `Non-zero SNPs`        = if (is.null(v$n_nonzero) || is.na(v$n_nonzero)) "—" else formatC(round(v$n_nonzero), format = "d", big.mark = ","),
+          `Polygenicity (π)`     = if (is.null(v$pi_est) || is.na(v$pi_est)) "—" else formatC(v$pi_est, format = "g", digits = 3),
+          check.names = FALSE, stringsAsFactors = FALSE
+        )
+      })
+      rows <- Filter(Negate(is.null), rows)
+      if (length(rows) == 0) return(NULL)
+      DT::datatable(
+        do.call(rbind, rows), rownames = FALSE, escape = FALSE, selection = "none",
+        options = list(dom = "t", paging = FALSE, ordering = FALSE)
+      )
+    })
+
+    output$sbayesrc_r_legend <- renderUI({
+      req(config_flags())
+      cf <- config_flags()
+      if (!isTRUE(cf$sbayesrc_r)) {
+        return(div(
+          style = "background-color: #e9ecef; border-radius: 8px; padding: 60px 20px; text-align: center; color: #6c757d;",
+          tags$strong("SBayesRC not run"),
+          br(),
+          "Enable sbayesrc_r in the pipeline config to populate this view."
+        ))
+      }
+      gd_legend(list(
+        "SNP-h² (mean (SD))" = paste0(
+          "SNP-based heritability from SBayesRC — a Bayesian, annotation-informed mixed model ",
+          "over a genome-wide eigen-decomposed UKB HapMap3 LD reference. Reported as the ",
+          "posterior mean with its SD (the SD is the standard error). Complements the LDSC ",
+          "estimate; the two assume different models, so they need not agree."),
+        "Non-zero SNPs"      = paste0(
+          "Number of variants assigned a non-zero effect — a measure of polygenicity."),
+        "Polygenicity (π)"   = paste0(
+          "Proportion of modelled variants with a non-zero effect (non-zero SNPs / total ",
+          "SNPs in the model)."),
+        "Reference"          = paste0(
+          "SBayesRC: Zheng et al. 2024, Nature Genetics ",
+          "(github.com/zhilizheng/SBayesRC).")
+      ))
+    })
+
+    # SBayesRC (R package) functional-annotation h2 enrichment, over every GWAS in
+    # the current selection (h2_gwas_vec), stamped with a GWAS column so the plot
+    # facets one forest panel per trait and the table carries a GWAS column. The
+    # Intercept row is dropped.
+    sbayesrc_r_enrich <- reactive({
+      req(gwas_data(), config_flags(), h2_gwas_vec())
+      cf <- config_flags()
+      if (!isTRUE(cf$sbayesrc_r)) return(NULL)
+      parts <- lapply(h2_gwas_vec(), function(g) {
+        e <- tryCatch(gd_read(gwas_data(), g, "gwas_qc")$sbayesrc_r_dat$enrich,
+                      error = function(e) NULL)
+        if (is.null(e) || nrow(e) == 0) return(NULL)
+        e <- data.table::as.data.table(e)
+        if (!all(c("Annotation", "Enrich", "SD") %in% names(e))) return(NULL)
+        e <- e[tolower(as.character(Annotation)) != "intercept"]
+        e[, GWAS := g]
+        e
+      })
+      parts <- parts[!vapply(parts, is.null, logical(1))]
+      if (length(parts) == 0) return(NULL)
+      data.table::rbindlist(parts, use.names = TRUE, fill = TRUE)
+    })
+
+    output$sbayesrc_r_enrich_table <- DT::renderDT({
+      e <- sbayesrc_r_enrich()
+      if (is.null(e) || nrow(e) == 0) return(NULL)
+      multi <- length(unique(e$GWAS)) > 1
+      tab <- if (multi) e[, .(GWAS, Annotation, Enrichment = Enrich, SD)]
+             else        e[, .(Annotation, Enrichment = Enrich, SD)]
+      ord_col <- if (multi) 2 else 1
+      dt <- DT::datatable(
+        tab, selection = "none", rownames = FALSE,
+        options = list(pageLength = 15, order = list(list(ord_col, "desc")))
+      )
+      DT::formatRound(dt, c("Enrichment", "SD"), 3)
+    })
+
+    output$sbayesrc_r_enrich_plot <- renderPlot({
+      e <- sbayesrc_r_enrich()
+      if (is.null(e) || nrow(e) == 0) return(NULL)
+      build_enrich_plot(e, est = "Enrich", se = "SD", label = "Annotation",
+                        xlab = "Per-SNP h² enrichment (SBayesRC, baseline-LD v2.2)",
+                        facet_var = "GWAS")
+    }, height = function() {
+      e <- sbayesrc_r_enrich()
+      n_annot <- if (is.null(e)) 0 else length(unique(e$Annotation))
+      max(300, 60 + 16 * n_annot)
+    })
+
+    # -------------------------------------------------------------------
+    # LDAK SumHer: a third, independent SNP-h2 estimate (BLD-LDAK model) over a
+    # pre-computed HapMap3 tagging file. A different heritability model from LDSC
+    # / SBayesRC, so not expected to agree. Parsed into gwas_qc$sumher_dat$val.
+    # -------------------------------------------------------------------
+
+    sumher_rows <- reactive({
+      req(gwas_data(), config_flags())
+      cf <- config_flags()
+      if (!isTRUE(cf$sumher)) return(NULL)
+      gvec <- h2_gwas_vec()
+      if (is.null(gvec) || length(gvec) == 0) return(NULL)
+      vals <- lapply(gvec, function(g) {
+        v <- tryCatch(gd_read(gwas_data(), g, "gwas_qc")$sumher_dat$val,
+                      error = function(e) NULL)
+        if (is.null(v)) return(NULL)
+        v$GWAS <- g
+        v
+      })
+      Filter(Negate(is.null), vals)
+    })
+
+    output$sumher_warning <- renderUI({
+      vals <- sumher_rows()
+      if (is.null(vals) || length(vals) == 0) return(NULL)
+      flagged <- Filter(function(v) isTRUE(v$missing_warning) || isFALSE(v$converged), vals)
+      if (length(flagged) == 0) return(NULL)
+      msgs <- lapply(flagged, function(v) {
+        notes <- character(0)
+        if (isTRUE(v$missing_warning)) {
+          pct <- if (is.null(v$prop_missing) || is.na(v$prop_missing)) "A large share" else sprintf("%.0f%%", 100 * v$prop_missing)
+          notes <- c(notes, sprintf("%s of the reference SNPs used by SumHer are absent after GenoDisc QC (above the 20%% level LDAK's author advises for pre-computed taggings)", pct))
+        }
+        if (isFALSE(v$converged)) notes <- c(notes, "the LDAK optimiser did not converge")
+        tags$li(HTML(sprintf("<strong>%s:</strong> %s; interpret with caution.",
+                             htmltools::htmlEscape(v$GWAS), paste(notes, collapse = ", and "))))
+      })
+      div(class = "gd-warn",
+          tags$strong("SumHer reliability warning"),
+          tags$ul(msgs))
+    })
+
+    output$sumher_table <- DT::renderDT({
+      vals <- sumher_rows()
+      if (is.null(vals) || length(vals) == 0) return(NULL)
+      rows <- lapply(vals, function(v) {
+        data.frame(
+          GWAS                = v$GWAS,
+          `SNP-h² (SD)`       = if (is.null(v$h2) || is.na(v$h2)) "—" else sprintf("%.4f (%.4f)", v$h2, v$h2_sd),
+          Model               = if (is.null(v$model)) "BLD-LDAK" else v$model,
+          `Ref. SNPs matched` = if (is.null(v$n_matched) || is.na(v$n_matched) || is.null(v$n_tagging) || is.na(v$n_tagging) || v$n_tagging == 0) "—" else sprintf("%s / %s (%.0f%%)", formatC(round(v$n_matched), format = "d", big.mark = ","), formatC(round(v$n_tagging), format = "d", big.mark = ","), 100 * v$n_matched / v$n_tagging),
+          check.names = FALSE, stringsAsFactors = FALSE
+        )
+      })
+      DT::datatable(
+        do.call(rbind, rows), rownames = FALSE, escape = FALSE, selection = "none",
+        options = list(dom = "t", paging = FALSE, ordering = FALSE)
+      )
+    })
+
+    output$sumher_legend <- renderUI({
+      req(config_flags())
+      cf <- config_flags()
+      if (!isTRUE(cf$sumher)) {
+        return(div(
+          style = "background-color: #e9ecef; border-radius: 8px; padding: 60px 20px; text-align: center; color: #6c757d;",
+          tags$strong("SumHer not run"),
+          br(),
+          "Enable sumher in the pipeline config to populate this view."
+        ))
+      }
+      tagList(
+        p(style = "color: #6c757d; font-style: italic;",
+          "SumHer, LDSC and SBayesRC assume different heritability models, so their estimates are not expected to agree."),
+        gd_legend(list(
+          "SNP-h² (SD)"       = paste0(
+            "SNP-based heritability from LDAK SumHer using the BLD-LDAK heritability model over a ",
+            "pre-computed HapMap3 tagging file, on the observed scale. Reported as the point estimate ",
+            "with its SD (the SD is the standard error)."),
+          "Model"             = "BLD-LDAK (Baseline-LD + LDAK), LDAK's recommended SNP-heritability model.",
+          "Ref. SNPs matched" = paste0(
+            "How many of the tagging file's reference SNPs are present in this GWAS after GenoDisc QC ",
+            "(matched / total). SumHer can only use matched SNPs; low coverage makes the estimate less reliable."),
+          "Reference"         = paste0(
+            "SumHer: Speed & Balding 2019, Nature Genetics 51:277-284. BLD-LDAK model: Speed, Holmes & ",
+            "Balding 2020, Nature Genetics 52:458-462. LDAK: dougspeed.com (GPLv3).")
+        ))
+      )
+    })
+
+    # SumHer functional-annotation h2 enrichment (BLD-LDAK). Per-GWAS; read the
+    # single selected GWAS. LDAK reports opaque category codes A1..A65 + Base, mapped
+    # to BLD-LDAK annotation names via .sumher_bld_labels. The .enrich columns are
+    # `Component Share SE Expected Enrichment SE Z` (duplicate SE header), so read the
+    # enrichment estimate + its SE BY POSITION (5, 6). The Base row (=1 by def.) is dropped.
+    sumher_enrich <- reactive({
+      req(gwas_data(), config_flags(), h2_gwas_vec())
+      cf <- config_flags()
+      if (!isTRUE(cf$sumher)) return(NULL)
+      parts <- lapply(h2_gwas_vec(), function(g) {
+        e <- tryCatch(gd_read(gwas_data(), g, "gwas_qc")$sumher_dat$enrich,
+                      error = function(e) NULL)
+        if (is.null(e) || nrow(e) == 0 || ncol(e) < 6) return(NULL)
+        e <- data.table::as.data.table(e)
+        code <- sub("^Enrich_", "", as.character(e[[1]]))
+        lab  <- unname(.sumher_bld_labels[code]); lab[is.na(lab)] <- code[is.na(lab)]
+        out <- data.table::data.table(
+          Annotation = lab,
+          Enrichment = suppressWarnings(as.numeric(e[[5]])),
+          SE         = suppressWarnings(as.numeric(e[[6]])),
+          code       = code, GWAS = g)
+        out[code != "Base"]
+      })
+      parts <- parts[!vapply(parts, is.null, logical(1))]
+      if (length(parts) == 0) return(NULL)
+      data.table::rbindlist(parts, use.names = TRUE, fill = TRUE)
+    })
+
+    output$sumher_enrich_table <- DT::renderDT({
+      e <- sumher_enrich()
+      if (is.null(e) || nrow(e) == 0) return(NULL)
+      multi <- length(unique(e$GWAS)) > 1
+      tab <- if (multi) e[, .(GWAS, Annotation, Enrichment, SE)]
+             else        e[, .(Annotation, Enrichment, SE)]
+      ord_col <- if (multi) 2 else 1
+      dt <- DT::datatable(tab, rownames = FALSE, selection = "none",
+                          options = list(pageLength = 15, order = list(list(ord_col, "desc"))))
+      DT::formatRound(dt, c("Enrichment", "SE"), 3)
+    })
+
+    output$sumher_enrich_plot <- renderPlot({
+      e <- sumher_enrich()
+      if (is.null(e) || nrow(e) == 0) return(NULL)
+      build_enrich_plot(e, est = "Enrichment", se = "SE", label = "Annotation",
+                        xlab = "h² enrichment (SumHer, BLD-LDAK)", facet_var = "GWAS")
+    }, height = function() {
+      e <- sumher_enrich()
+      n_annot <- if (is.null(e)) 0 else length(unique(e$Annotation))
+      max(300, 60 + 16 * n_annot)
+    })
+
+    # -------------------------------------------------------------------
+    # Bivariate LDSC (genetic correlation)
+    #
+    # Single-GWAS: forest plot of rG between the selected GWAS and each
+    # secondary trait tested. Compare mode: cross-GWAS rG matrix via the
+    # gencor_compare_ui swap. Below reactives / renderers are lifted from
+    # the previous location in mod_gwas_qc.R.
+    # -------------------------------------------------------------------
+
+    gencor_table <- reactive({
+      req(gwas_data(), selected_gwas())
+      d <- gd_read(gwas_data(), selected_gwas(), "gwas_qc")$ldsc_gencor_dat
+      if (is.null(d) || is.null(d$table)) return(NULL)
+      d$table
+    })
+
+    gencor_table_filtered <- reactive({
+      tab <- gencor_table()
+      if (is.null(tab)) return(NULL)
+      picked <- input$gencor_traits
+      if (!is.null(picked) && length(picked) > 0) {
+        tab <- tab[as.character(tab$label) %in% picked, ]
+      }
+      if (isTRUE(as.logical(input$gencor_conf_only))) {
+        tab <- tab[!is.na(tab$rg_p_fdr) & tab$rg_p_fdr < 0.05, ]
+      }
+      tab
+    })
+
+    gencor_table_filtered_plot <- gencor_table_filtered %>% debounce(400)
+
+    plot_dim_gencor <- reactive({
+      tab <- gencor_table_filtered_plot()
+      if (is.null(tab) || nrow(tab) == 0) return(list(width_px = 700L, height_px = 220L))
+      fs <- input$gencor_font_size %||% 14
+      label_pt <- max(strwidth_pt(as.character(tab$label), ps = fs)) + 10
+      label_px <- label_pt * 96 / 72
+      chrome_px <- 60 + 480 + 40
+      fb <- input$gencor_facet
+      has_facet <- !is.null(fb) && nzchar(fb) && fb %in% names(tab)
+      if (has_facet) {
+        facet_vals <- as.character(tab[[fb]])
+        facet_vals[is.na(facet_vals) | facet_vals == ""] <- "Unknown"
+        strip_pt   <- max(strwidth_pt(facet_vals, ps = fs)) + 20
+        chrome_px  <- chrome_px + strip_pt * 96 / 72
+      }
+      total_px <- round(label_px + chrome_px)
+      width_px <- as.integer(min(max(total_px, 700L), 1800L))
+
+      n <- sum(!is.na(tab$rg))
+      height_px <- as.integer(max(220, 40 + 22 * n))
+      if (has_facet) {
+        n_facets  <- length(unique(tab[[fb]]))
+        height_px <- height_px + as.integer(30 * max(n_facets - 1, 0))
+      }
+      list(width_px = width_px, height_px = height_px)
+    })
+
+    # Within-primary-list rG data. Aggregates every primary's
+    # `ldsc_gencor_within_dat$table` from the bundle into a long-form matrix
+    # so the heatmap can render an N×N grid keyed on primary labels.
+    gencor_within_long <- reactive({
+      req(gwas_data())
+      pri <- if (!is.null(selected_gwas_multi)) selected_gwas_multi()
+             else selected_gwas()
+      build_gencor_within_long(gwas_data(), pri)
+    })
+
+    output$gencor_ui <- renderUI({
+      req(gwas_data(), selected_gwas(), config_flags())
+
+      in_compare <- !is.null(comparison_mode) && isTRUE(comparison_mode())
+      if (in_compare) {
+        # Two sub-tabs: within-primary-list matrix and against-reference
+        # panel (the pre-existing gencor_compare view). Order chosen so the
+        # user's own trait relationships are the default landing view.
+        return(tagList(
+          tabsetPanel(
+            id = ns("gencor_sub_tabs"),
+            tabPanel(
+              title = "Within primary GWAS list",
+              value = "within",
+              br(),
+              uiOutput(ns("gencor_within_ui"))
+            ),
+            tabPanel(
+              title = "Against reference panel",
+              value = "reference",
+              br(),
+              gencor_compare_ui(NS(ns("gencor_compare")))
+            )
+          )
+        ))
+      }
+
+      cf  <- config_flags()
+      tab <- gencor_table()
+
+      if (!isTRUE(cf$ldsc_gencor) || is.null(tab) || nrow(tab) == 0) {
+        # Distinguish "not requested" from "requested but skipped because the GWAS
+        # is cross-ancestry": LDSC rg needs matched-ancestry LD scores for both
+        # traits, and the reference-GWAS panel is European, so cross-ancestry rg is
+        # not computed (gwas_qc$cross_ancestry_weights set by package_results).
+        cross <- isTRUE(gd_read(gwas_data(), selected_gwas(), "gwas_qc")$cross_ancestry_weights)
+        msg <- if (isTRUE(cf$ldsc_gencor) && cross) {
+          tagList(
+            tags$strong("Genetic correlation not available for this cross-ancestry GWAS"),
+            br(),
+            paste("This GWAS is non-European, while the reference-GWAS panel is",
+                  "European. LDSC genetic correlation requires both traits to use",
+                  "matched-ancestry LD scores, so cross-ancestry rg is not valid",
+                  "and is omitted.")
+          )
+        } else {
+          tagList(
+            tags$strong("Bivariate LDSC not run"),
+            br(),
+            "Set gencor_gwas_list in the pipeline config to enable genetic-correlation analysis."
+          )
+        }
+        return(div(
+          style = "background-color: #e9ecef; border-radius: 8px; padding: 60px 20px; text-align: center; color: #6c757d;",
+          icon("link", style = "font-size: 2em;"),
+          br(), br(),
+          msg
+        ))
+      }
+
+      all_labels <- sort(unique(as.character(tab$label)))
+      facet_choices <- c("None" = "",
+                         stats::setNames(detect_gencor_facet_cols(tab),
+                                         detect_gencor_facet_cols(tab)))
+
+      tagList(
+        tags$p(
+          style = "font-size: 0.85em; color: var(--gd-text-mute);",
+          "Note: rg estimated from externally-munged sumstats can be affected by ",
+          "strand-ambiguous SNPs and by low SNP overlap (see N SNPs)."
+        ),
+        tags$details(class = "gd-details",
+          tags$summary("Filter data"),
+          tags$div(class = "gd-details-body",
+            tags$p(class = "gd-details-intro",
+              "Restrict which secondary traits appear in the plot and how they ",
+              "are ordered."),
+            fluidRow(
+              column(4,
+                selectInput(ns("gencor_traits"), "Include these traits:",
+                            choices = all_labels, selected = all_labels,
+                            multiple = TRUE),
+                selectInput(ns("gencor_facet"), "Facet by:",
+                            choices = facet_choices, selected = "")
+              ),
+              column(4,
+                selectInput(ns("gencor_sort"), "Sort traits by:",
+                            choices = c("Genetic correlation (rg)" = "rg",
+                                        "Significance" = "significance",
+                                        "Alphabetical" = "alphabetical"),
+                            selected = "rg")
+              ),
+              column(4,
+                radioButtons(ns("gencor_conf_only"),
+                             "Show FDR-significant traits only :",
+                             choices = c("True" = T, "False" = F),
+                             selected = F)
+              )
+            )
+          )
+        ),
+        tags$details(class = "gd-details",
+          tags$summary("Plot options"),
+          tags$div(class = "gd-details-body",
+            tags$p(class = "gd-details-intro",
+              "Customise how the plot looks (title, theme, font size, point size) ",
+              "and download it as a PNG, PDF, or SVG at the size and resolution you choose."),
+            fluidRow(
+              column(4,
+                textInput(ns("gencor_title"), "Plot title (optional):", value = ""),
+                selectInput(ns("gencor_theme"), "Theme:",
+                            choices = c("Black & white" = "bw", "Minimal" = "minimal",
+                                        "Classic" = "classic", "Light" = "light"),
+                            selected = "bw")
+              ),
+              column(4,
+                sliderInput(ns("gencor_font_size"), "Font size (pt):",
+                            min = 8, max = 20, value = 14, step = 1),
+                sliderInput(ns("gencor_point_size"), "Point size:",
+                            min = 1, max = 8, value = 5, step = 1)
+              ),
+              column(4,
+                selectInput(ns("gencor_dl_format"), "Download format:",
+                            choices = c("PNG" = "png", "PDF" = "pdf", "SVG" = "svg"),
+                            selected = "png"),
+                selectInput(ns("gencor_dl_units"), "Units:",
+                            choices = .dl_units_choices, selected = "in"),
+                numericInput(ns("gencor_dl_width"), "Width:",
+                             value = 8, min = 0.1, max = 20000, step = 0.5),
+                numericInput(ns("gencor_dl_height"), "Height:",
+                             value = 9, min = 0.1, max = 20000, step = 0.5),
+                conditionalPanel(
+                  condition = sprintf("input['%s'] == 'png'", ns("gencor_dl_format")),
+                  numericInput(ns("gencor_dl_dpi"), "Resolution (DPI, PNG only):",
+                               value = 300, min = 72, max = 600, step = 25)
+                ),
+                downloadButton(ns("gencor_download"), "Download plot")
+              )
+            )
+          )
+        ),
+        br(),
+        uiOutput(ns("gencor_plot_ui")),
+        gd_legend(list(
+          "rg" = "Genetic correlation between this GWAS and each secondary trait, ranging from -1 to 1.",
+          "Whiskers" = "95% confidence interval (rg plus/minus 1.96 x SE).",
+          "Dashed vertical line" = "rg = 0 (no genetic correlation).",
+          "Colour and shape" = paste0(
+            "FDR-significant (red square), nominally significant p < 0.05 (orange triangle), ",
+            "or non-significant (grey circle).")
+        ), heading = "How to read this plot"),
+        br(),
+        fluidRow(column(width = 8, dataTableOutput(ns("gencor_table"))))
+      )
+    })
+
+    output$gencor_table <- renderDataTable({
+      tab <- gencor_table_filtered()
+      req(tab)
+      show <- tab[, .(label, rg, rg_se, rg_p, rg_p_fdr, n_snps)]
+      na_callback <- JS(
+        "function(row, data, displayNum, displayIndex, dataIndex) {",
+        "  for (var i = 0; i < data.length; i++) {",
+        "    if (data[i] === null) { $('td:eq(' + i + ')', row).html('NA'); }",
+        "  }",
+        "}"
+      )
+      datatable(
+        show, rownames = FALSE, selection = "none",
+        colnames = c("Secondary trait", "rg", "SE", "p", "FDR p", "N SNPs"),
+        options  = list(
+          pageLength   = 25,
+          order        = list(list(1, 'asc')),
+          rowCallback  = na_callback
+        )
+      ) %>%
+        formatRound(columns = c("rg", "rg_se"), digits = 3) %>%
+        formatSignif(columns = c("rg_p", "rg_p_fdr"), digits = 3)
+    })
+
+    output$gencor_plot_ui <- renderUI({
+      plotOutput(ns("gencor_forest"), height = "auto",
+                 width = paste0(plot_dim_gencor()$width_px, "px"))
+    })
+
+    output$gencor_forest <- renderPlot({
+      build_gencor_plot(
+        tab = gencor_table_filtered_plot(),
+        sort_choice = input$gencor_sort %||% "rg",
+        facet_by = input$gencor_facet %||% "",
+        font_size = input$gencor_font_size %||% 14,
+        point_size = input$gencor_point_size %||% 5,
+        theme_fn = mol_theme_fn(input$gencor_theme),
+        title = input$gencor_title %||% ""
+      )
+    }, res = 96, height = function() plot_dim_gencor()$height_px)
+
+    observeEvent(plot_dim_gencor(), {
+      dims <- plot_dim_gencor()
+      u    <- input$gencor_dl_units %||% "in"
+      dpi  <- input$gencor_dl_dpi   %||% 300
+      w    <- .convert_dim(dims$width_px  / 96, "in", u, dpi = dpi)
+      h    <- .convert_dim(dims$height_px / 96, "in", u, dpi = dpi)
+      rd   <- if (identical(u, "px")) 0 else 1
+      if (is.finite(w)) updateNumericInput(session, "gencor_dl_width",  value = round(w, rd))
+      if (is.finite(h)) updateNumericInput(session, "gencor_dl_height", value = round(h, rd))
+    })
+
+    gencor_units_prev <- reactiveVal("in")
+    dl_units_auto_convert(input, session,
+                           units_id = "gencor_dl_units",
+                           width_id = "gencor_dl_width",
+                           height_id = "gencor_dl_height",
+                           prev_val = gencor_units_prev,
+                           dpi_id   = "gencor_dl_dpi",
+                           default_dpi = 300)
+
+    output$gencor_download <- downloadHandler(
+      filename = function() {
+        sprintf("bivariate_ldsc_%s.%s",
+                format(Sys.time(), "%Y%m%d_%H%M%S"),
+                input$gencor_dl_format %||% "png")
+      },
+      content = function(file) {
+        p <- build_gencor_plot(
+          tab = gencor_table_filtered(),
+          sort_choice = input$gencor_sort %||% "rg",
+          font_size = input$gencor_font_size %||% 14,
+          point_size = input$gencor_point_size %||% 5,
+          theme_fn = mol_theme_fn(input$gencor_theme),
+          title = input$gencor_title %||% ""
+        )
+        if (is.null(p)) {
+          grDevices::png(file, width = 4, height = 1, units = "in", res = 96)
+          grid::grid.text("No genetic-correlation results to plot.")
+          grDevices::dev.off()
+          return(invisible())
+        }
+        open_plot_device(file,
+          fmt   = input$gencor_dl_format %||% "png",
+          w     = input$gencor_dl_width  %||% 8,
+          h     = input$gencor_dl_height %||% 9,
+          units = input$gencor_dl_units  %||% "in",
+          dpi   = input$gencor_dl_dpi    %||% 300)
+        print(p)
+        grDevices::dev.off()
+      }
+    )
+
+    # -------------------------------------------------------------------
+    # Within-primary-list rG heatmap (multi-GWAS only sub-tab)
+    # -------------------------------------------------------------------
+
+    output$gencor_within_ui <- renderUI({
+      req(gwas_data(), config_flags())
+      cf <- config_flags()
+
+      # Feature must have been on when the pipeline packaged this bundle.
+      # `gencor_within` mirrors `ldsc_gencor` in config_flags().
+      if (!isTRUE(cf$gencor_within)) {
+        return(div(
+          style = "background-color: #e9ecef; border-radius: 8px; padding: 60px 20px; text-align: center; color: #6c757d;",
+          icon("link", style = "font-size: 2em;"),
+          br(), br(),
+          tags$strong("Within-list bivariate LDSC not run"),
+          br(),
+          "Set gencor_within_gwas_list: T in the pipeline config to enable this view."
+        ))
+      }
+
+      long <- gencor_within_long()
+      if (is.null(long) || nrow(long) == 0) {
+        return(div(
+          style = "background-color: #e9ecef; border-radius: 8px; padding: 60px 20px; text-align: center; color: #6c757d;",
+          tags$strong("No within-list rG results in this bundle."),
+          br(),
+          "Requires ≥2 EUR primary GWAS in the run."
+        ))
+      }
+
+      # GWAS pool (all primaries appearing anywhere in the long form).
+      # Baked into the multi-select at renderUI time so the choices are
+      # available as soon as the tab is rendered — no updateSelectInput
+      # race. Kept in first-appearance order so the picker matches the
+      # heatmap axis ordering.
+      gwas_pool  <- unique(long$gwas_row)
+      label_pool <- vapply(gwas_pool,
+                            function(g) unique(as.character(long$label_row[long$gwas_row == g]))[1L],
+                            character(1L))
+      choices    <- stats::setNames(gwas_pool, label_pool)
+
+      tagList(
+        tags$p(
+          "Bivariate LDSC genetic correlation between every pair of primary ",
+          "GWAS in this bundle. Diagonal is self-correlation (rG = 1); ",
+          "off-diagonal cells marked with * are FDR-significant."
+        ),
+        tags$details(class = "gd-details",
+          tags$summary("Filter data"),
+          tags$div(class = "gd-details-body",
+            tags$p(class = "gd-details-intro",
+              "Restrict the heatmap to a subset of primary GWAS."),
+            fluidRow(
+              column(6,
+                selectInput(ns("gencor_within_include"),
+                            "Include these GWAS:",
+                            choices = choices, selected = gwas_pool,
+                            multiple = TRUE)
+              )
+            )
+          )
+        ),
+        tags$details(class = "gd-details",
+          tags$summary("Plot options"),
+          tags$div(class = "gd-details-body",
+            tags$p(class = "gd-details-intro",
+              "Customise how the heatmap looks (title, theme, font sizes, ",
+              "cell labels) and download it as a PNG, PDF, or SVG at the ",
+              "size and resolution you choose."),
+            fluidRow(
+              column(4,
+                textInput(ns("gencor_within_title"),
+                          "Plot title (optional):", value = ""),
+                selectInput(ns("gencor_within_theme"), "Theme:",
+                            choices = c("Black & white" = "bw",
+                                        "Minimal" = "minimal",
+                                        "Classic" = "classic",
+                                        "Light" = "light"),
+                            selected = "bw"),
+                radioButtons(ns("gencor_within_show_labels"),
+                              "Show rG numbers on cells:",
+                              choices = c("Yes" = "TRUE", "No" = "FALSE"),
+                              selected = "TRUE", inline = TRUE),
+                radioButtons(ns("gencor_within_flip_colours"),
+                              "Colour scale:",
+                              choices = c("Red = positive rG"  = "FALSE",
+                                          "Blue = positive rG" = "TRUE"),
+                              selected = "FALSE", inline = TRUE)
+              ),
+              column(4,
+                sliderInput(ns("gencor_within_axis_font_size"),
+                            "Axis / legend font size (pt):",
+                            min = 8, max = 20, value = 14, step = 1),
+                sliderInput(ns("gencor_within_cell_font_size"),
+                            "Cell rG font size (pt):",
+                            min = 6, max = 16, value = 9, step = 1)
+              ),
+              column(4,
+                selectInput(ns("gencor_within_dl_format"), "Download format:",
+                            choices = c("PNG" = "png", "PDF" = "pdf", "SVG" = "svg"),
+                            selected = "png"),
+                selectInput(ns("gencor_within_dl_units"), "Units:",
+                            choices = .dl_units_choices, selected = "in"),
+                numericInput(ns("gencor_within_dl_width"), "Width:",
+                             value = 8, min = 0.1, max = 20000, step = 0.5),
+                numericInput(ns("gencor_within_dl_height"), "Height:",
+                             value = 8, min = 0.1, max = 20000, step = 0.5),
+                conditionalPanel(
+                  condition = sprintf("input['%s'] == 'png'", ns("gencor_within_dl_format")),
+                  numericInput(ns("gencor_within_dl_dpi"),
+                               "Resolution (DPI, PNG only):",
+                               value = 300, min = 72, max = 600, step = 25)
+                ),
+                downloadButton(ns("gencor_within_download"), "Download plot")
+              )
+            )
+          )
+        ),
+        br(),
+        # Plot lives inside its own uiOutput so that plot-dim changes
+        # (driven by font-size sliders and the GWAS filter) do NOT
+        # invalidate the enclosing renderUI — which would rebuild every
+        # widget above and reset the sliders to their static defaults.
+        tags$div(style = "max-width: 1400px; overflow-x: auto;",
+          uiOutput(ns("gencor_within_plot_slot"))
+        ),
+        br(),
+        tags$div(style = "max-width: 900px;",
+          h4("Underlying data"),
+          DT::DTOutput(ns("gencor_within_table")),
+          gd_legend(list(
+            "GWAS 1 / GWAS 2" = "The two primary GWAS in this bundle whose bivariate LDSC genetic correlation is reported (one row per unordered pair, both directions kept since each primary's ldsc_gencor_within block reports rg against every other primary).",
+            "rg"              = "Bivariate LDSC genetic correlation estimate. Bounded roughly in [-1, 1]; occasional out-of-bounds estimates reflect LDSC noise.",
+            "SE"              = "Standard error of the rg estimate.",
+            "p"               = "Bivariate LDSC p-value for rg differing from 0.",
+            "FDR p"           = "Benjamini-Hochberg-adjusted p-value across all off-diagonal pairs in the bundle; < 0.05 is the usual significance threshold.",
+            "N SNPs"          = "Number of SNPs LDSC used to estimate rg for this pair."
+          ), heading = "Column guide")
+        )
+      )
+    })
+
+    # Long-form data filtered to the user's included GWAS. Falls back to
+    # the full set when nothing is selected so the plot never goes blank.
+    gencor_within_long_filtered <- reactive({
+      long <- gencor_within_long()
+      req(long, nrow(long) > 0)
+      keep <- input$gencor_within_include
+      if (is.null(keep) || length(keep) == 0) return(long)
+      long[gwas_row %in% keep & gwas_col %in% keep]
+    })
+
+    gencor_within_dim <- reactive({
+      long <- gencor_within_long_filtered()
+      if (is.null(long) || nrow(long) == 0) return(list(width_px = 400, height_px = 300))
+      n <- length(unique(long$label_row))
+      axis_fs <- input$gencor_within_axis_font_size %||% 14
+      cell_fs <- input$gencor_within_cell_font_size %||% 9
+      # Longest label in pt -> px (~1.33 px/pt); cell size floored at
+      # 3.5× the larger of axis/cell font so "%.2f*" fits and axis
+      # labels aren't crushed.
+      lbl_pt   <- max(strwidth_pt(as.character(unique(long$label_row)), ps = axis_fs))
+      lbl_px   <- lbl_pt * 96 / 72
+      cell_px  <- max(40, round(max(axis_fs, cell_fs) * 3.5))
+      legend_px <- 140
+      list(
+        width_px  = as.integer(min(1400, n * cell_px + lbl_px + legend_px)),
+        height_px = as.integer(min(1400, n * cell_px + lbl_px + 40))
+      )
+    })
+
+    output$gencor_within_plot_slot <- renderUI({
+      legend_items <- list(
+        "Rows / columns" = "Each row and each column is a primary GWAS in this bundle; a cell (row i, column j) is the bivariate LDSC genetic correlation between GWAS i and GWAS j.",
+        "Colour"         = "Genetic correlation: red = positive rg (traits share direction of effect), blue = negative rg (opposing direction), near-white = ~zero. Colour is stretched around zero so weak-but-real signals still show direction.",
+        "Cell number"    = "Point estimate of rg. Trailing '*' = FDR-significant off-diagonal pair (BH across the bundle, adjusted p < 0.05).",
+        "Diagonal"       = "Self-correlation, fixed at rg = 1 by construction (drawn to keep the grid square)."
+      )
+      tagList(
+        plotOutput(session$ns("gencor_within_heatmap"),
+                    height = paste0(gencor_within_dim()$height_px, "px"),
+                    width  = paste0(gencor_within_dim()$width_px,  "px")),
+        gd_legend(legend_items, heading = "How to read this plot")
+      )
+    })
+
+    output$gencor_within_heatmap <- renderPlot({
+      long <- gencor_within_long_filtered()
+      req(long, nrow(long) > 0)
+      build_gencor_within_heatmap(
+        long,
+        font_size      = input$gencor_within_axis_font_size %||% 14,
+        cell_font_size = input$gencor_within_cell_font_size %||% 9,
+        show_cell_text = isTRUE(as.logical(input$gencor_within_show_labels %||% "TRUE")),
+        flip_colours   = isTRUE(as.logical(input$gencor_within_flip_colours %||% "FALSE")),
+        title          = input$gencor_within_title %||% "",
+        theme_fn       = mol_theme_fn(input$gencor_within_theme)
+      )
+    }, res = 96)
+
+    # Keep the default download dims in sync with the on-screen plot so
+    # the first download matches what the user is looking at. Once the
+    # user edits Width/Height the observer re-syncs on the next on-screen
+    # dim change (matches the mol_assoc download pattern).
+    observeEvent(gencor_within_dim(), {
+      dims <- gencor_within_dim()
+      if (!(dims$width_px > 100)) return()
+      u   <- input$gencor_within_dl_units %||% "in"
+      dpi <- input$gencor_within_dl_dpi   %||% 300
+      w   <- .convert_dim(dims$width_px  / 96, "in", u, dpi = dpi)
+      h   <- .convert_dim(dims$height_px / 96, "in", u, dpi = dpi)
+      rd  <- if (identical(u, "px")) 0 else 1
+      if (is.finite(w)) updateNumericInput(session, "gencor_within_dl_width",  value = round(w, rd))
+      if (is.finite(h)) updateNumericInput(session, "gencor_within_dl_height", value = round(h, rd))
+    })
+
+    gencor_within_units_prev <- reactiveVal("in")
+    dl_units_auto_convert(input, session,
+                           units_id = "gencor_within_dl_units",
+                           width_id = "gencor_within_dl_width",
+                           height_id = "gencor_within_dl_height",
+                           prev_val = gencor_within_units_prev,
+                           dpi_id   = "gencor_within_dl_dpi",
+                           default_dpi = 300)
+
+    output$gencor_within_download <- downloadHandler(
+      filename = function() {
+        sprintf("gencor_within_%s.%s",
+                format(Sys.time(), "%Y%m%d_%H%M%S"),
+                input$gencor_within_dl_format %||% "png")
+      },
+      content = function(file) {
+        long <- gencor_within_long_filtered()
+        if (is.null(long) || nrow(long) == 0) {
+          grDevices::png(file, width = 4, height = 1, units = "in", res = 96)
+          grid::grid.text("No data to plot.")
+          grDevices::dev.off()
+          return(invisible())
+        }
+        p <- build_gencor_within_heatmap(
+          long,
+          font_size      = input$gencor_within_axis_font_size %||% 14,
+          cell_font_size = input$gencor_within_cell_font_size %||% 9,
+          show_cell_text = isTRUE(as.logical(input$gencor_within_show_labels %||% "TRUE")),
+          flip_colours   = isTRUE(as.logical(input$gencor_within_flip_colours %||% "FALSE")),
+          title          = input$gencor_within_title %||% "",
+          theme_fn       = mol_theme_fn(input$gencor_within_theme)
+        )
+        open_plot_device(file,
+          fmt   = input$gencor_within_dl_format %||% "png",
+          w     = input$gencor_within_dl_width  %||% 8,
+          h     = input$gencor_within_dl_height %||% 8,
+          units = input$gencor_within_dl_units  %||% "in",
+          dpi   = input$gencor_within_dl_dpi    %||% 300)
+        if (!is.null(p)) print(p)
+        grDevices::dev.off()
+      }
+    )
+
+    output$gencor_within_table <- DT::renderDT({
+      long <- gencor_within_long_filtered()
+      req(long, nrow(long) > 0)
+      # Off-diagonal pairs only for the table; diagonal is trivially 1.
+      off <- long[as.character(long$gwas_row) != as.character(long$gwas_col)]
+      if (nrow(off) == 0) return(NULL)
+      show <- data.frame(
+        `GWAS 1`  = off$label_row,
+        `GWAS 2`  = off$label_col,
+        rg        = off$rg,
+        SE        = off$rg_se,
+        p         = off$rg_p,
+        `FDR p`   = off$rg_p_fdr,
+        `N SNPs`  = off$n_snps,
+        check.names = FALSE, stringsAsFactors = FALSE
+      )
+      DT::datatable(
+        show, rownames = FALSE, selection = "none",
+        options = list(pageLength = 25, order = list(list(3, "asc")))
+      ) %>%
+        DT::formatRound(columns = c("rg", "SE"), digits = 3) %>%
+        DT::formatSignif(columns = c("p", "FDR p"), digits = 3)
+    })
+
+    # Auto-jump between sub-tabs on compare-mode transition would confuse
+    # users here — both sub-tabs work in both modes (h² shows 1 vs N rows;
+    # rG swaps content in-place), so no showTab/hideTab / auto-focus is
+    # needed.
+  })
+}

@@ -83,3 +83,9 @@ The target should be the output file you want to produce, placed before the flag
 snakemake tests/output/results/COAD01chr22/twas/cmap/twas_gsea_cmap_Whole_Blood_moa_res.csv \
   --configfile tests/config_test.yaml --use-conda -c1
 ```
+
+## Project recipes
+
+To add or modify a pipeline analysis or dataset, follow the recipe in
+[`CONTRIBUTING.md`](CONTRIBUTING.md) (humans) / [`AGENTS.md`](AGENTS.md) (AI). The pipeline runs
+inside its conda environment (`pipeline/envs/main.yaml`); see CONTRIBUTING.md → Testing.

@@ -85,10 +85,17 @@ mol_theme_fn <- function(name) {
 #' @param left_pad_pt Left `plot.margin` in pt from
 #'   `plot_dim_mol()[["left_pad_pt"]]` — absorbs rotated x-tick overflow of
 #'   the leftmost facet so long panel names don't run off the screen.
+#' @param drug_links Optional data frame adding a leading "Drug targets" facet
+#'   (the drug-gene evidence drill-down). Columns `ID` (gene), `drug` (→ a Panel
+#'   column), `link_class` ("pharmacological" | "expression-signature") and
+#'   `direction` ("up" | "down" | NA). Drawn with fixed-aesthetic markers only, so
+#'   the Z / CALDERA scales are untouched. `NULL` (default) leaves the Molecular
+#'   Associations output unchanged.
 build_mol_assoc_gtable <- function(all_func_res, locus_mode, locus_map,
                                     font_size = 14, point_size = 4,
                                     theme_fn = ggplot2::theme_bw, title = "",
-                                    panel_h_pt = NULL, left_pad_pt = 0) {
+                                    panel_h_pt = NULL, left_pad_pt = 0,
+                                    caldera_hc_thresh = 0.5, drug_links = NULL) {
   if (is.null(all_func_res) || nrow(all_func_res) == 0) return(NULL)
 
   # Fill missing Panel × Method × ID combos so every facet is present even
@@ -98,17 +105,43 @@ build_mol_assoc_gtable <- function(all_func_res, locus_mode, locus_map,
   # matching row is a Placeholder still shows up as an empty facet.
   dt <- data.table::as.data.table(all_func_res)
   if (nrow(dt) == 0) return(NULL)
+  # PoPS/CALDERA carry a `Prio` column (point-size encoding); absent when those
+  # analyses are off, so default it so the select + join below are uniform.
+  if (!"Prio" %in% names(dt)) dt[, Prio := NA_real_]
   slots   <- unique(dt[, .(Panel, Method, Type)])
-  all_ids <- unique(dt$ID[dt$ID != 'Placeholder'])
+  # Union in any drug-target genes so every target gene gets a row even if it
+  # has no molecular-association data (blank cells + a strip marker).
+  all_ids <- unique(c(dt$ID[dt$ID != 'Placeholder'],
+                      if (!is.null(drug_links) && nrow(drug_links) > 0) as.character(drug_links$ID)))
   if (length(all_ids) == 0) return(NULL)
   grid_dt <- slots[, .(ID = all_ids), by = .(Panel, Method, Type)]
-  vals    <- dt[ID != 'Placeholder', .(Panel, Method, ID, Z, Sig, Coloc)]
+  vals    <- dt[ID != 'Placeholder', .(Panel, Method, ID, Z, Sig, Coloc, Prio)]
   all_func_res_all <- vals[grid_dt, on = c("Panel", "Method", "ID")]
   all_func_res_all[is.na(Sig),   Sig   := 0]
   all_func_res_all[is.na(Coloc), Coloc := 0]
 
   all_func_res_all$Group <- make_group_labels(all_func_res_all$Method, all_func_res_all$Type)
+
+  # Optional drug-target link strip: a leading "Drug targets" facet with one
+  # Panel column per selected drug and a marker where the gene is a target of
+  # that drug. Built as ordinary rows (Group set directly, so make_group_labels
+  # above never sees them) and drawn later with fixed-aesthetic geoms.
+  drug_group <- "Drug\ntargets"   # two lines so the facet strip label isn't cramped
+  has_drug_strip <- !is.null(drug_links) && nrow(drug_links) > 0
+  if (has_drug_strip) {
+    dl <- data.table::as.data.table(drug_links)[, .(
+      ID = as.character(ID), Panel = as.character(drug),
+      link_class = as.character(link_class), direction = as.character(direction))]
+    strip_grid <- data.table::CJ(ID = all_ids, Panel = unique(dl$Panel), unique = TRUE)
+    strip <- dl[strip_grid, on = c("ID", "Panel")]          # link info only where the gene is a target
+    strip[, `:=`(Method = "Drug\nTargets", Type = "", Z = NA_real_,
+                 Sig = 0, Coloc = 0, Prio = NA_real_, Group = drug_group)]
+    all_func_res_all <- data.table::rbindlist(list(all_func_res_all, strip),
+                                              use.names = TRUE, fill = TRUE)
+  }
+
   groups <- get_group_order()
+  if (has_drug_strip) groups <- c(drug_group, groups)
   groups <- groups[groups %in% all_func_res_all$Group]
   all_func_res_all$Group <- factor(all_func_res_all$Group, levels = groups)
 
@@ -147,10 +180,29 @@ build_mol_assoc_gtable <- function(all_func_res, locus_mode, locus_map,
   group_siz$Prop  <- group_siz$Size / sum(group_siz$Size)
   group_siz$Width <- 4 * group_siz$Prop
 
-  x <- c(-max(abs(all_func_res_all$Z), na.rm = TRUE), 0, max(abs(all_func_res_all$Z), na.rm = TRUE))
-  x <- (x - min(x)) / (max(x) - min(x))
-
   all_func_res_all <- data.table::data.table(all_func_res_all)
+
+  # Three independent colour legends, horizontal across the top:
+  #  * TWAS / PWAS / SMR are directional (signed Z) -> blue→white→red.
+  #  * MAGMA is non-directional (unsigned magnitude) -> its OWN white→green scale
+  #    (a second `colour` scale via ggnewscale, since base ggplot allows only one).
+  #  * CALDERA prioritiser -> purple `fill`.
+  # SuSiE fine-mapping / Nearest gene become a solid BLACK presence marker.
+  signed_rows <- all_func_res_all[!grepl('^SuSiE', Method) & Method != 'Nearest\nGene' &
+                                  !grepl('^CALDERA', Method) & Method != 'MAGMA' & Group != drug_group, ]
+  magma_rows  <- all_func_res_all[Method == 'MAGMA', ]
+  mz <- suppressWarnings(max(abs(signed_rows$Z), na.rm = TRUE)); if (!is.finite(mz) || mz == 0) mz <- 1
+  mm <- suppressWarnings(max(magma_rows$Z,       na.rm = TRUE)); if (!is.finite(mm) || mm == 0) mm <- 1
+  x  <- c(0, 0.5, 1)   # white sits at Z = 0 on the symmetric blue→red ramp
+
+  cbar <- function(ord) ggplot2::guide_colourbar(order = ord, direction = "horizontal",
+                                                 title.position = "top", barwidth = grid::unit(90, "pt"))
+  # Only add a colour/fill scale when rows that use it survive the filter, so a
+  # deselected method doesn't leave an empty legend (and new_scale_colour is only
+  # inserted when there is a prior colour scale to close off).
+  has_signed  <- nrow(signed_rows) > 0
+  has_magma   <- nrow(magma_rows) > 0
+  has_caldera <- any(grepl('^CALDERA', all_func_res_all$Method) & !is.na(all_func_res_all$Prio))
 
   heatmap <- ggplot2::ggplot(data = all_func_res_all, ggplot2::aes(x = Panel, y = ID)) +
     theme_fn() +
@@ -158,17 +210,61 @@ build_mol_assoc_gtable <- function(all_func_res, locus_mode, locus_map,
     # so empty facets (Panel/Method combos with no matching gene data) still
     # show their panel background, x-tick labels, and gridlines.
     ggplot2::geom_blank() +
+    # Solid black circle behind FDR-significant (and CALDERA top-ranked) genes.
     ggplot2::geom_point(data = all_func_res_all[all_func_res_all$Sig == TRUE, ], ggplot2::aes(x = Panel, y = ID), colour = 'black', size = point_size + 1) +
+    # Solid black square behind genes with colocalisation (+ FDR-sig)...
     ggplot2::geom_point(data = all_func_res_all[all_func_res_all$Coloc == TRUE & all_func_res_all$Sig == TRUE, ], ggplot2::aes(x = Panel, y = ID), colour = 'black', shape = 15, size = point_size + 2) +
-    ggplot2::geom_point(data = all_func_res_all[(all_func_res_all$Method == 'SNP\nFine-mapping' | all_func_res_all$Method == 'Nearest\nGene') & !is.na(all_func_res_all$Z), ], ggplot2::aes(x = Panel, y = ID), colour = '#00FF00', size = point_size + 1) +
-    ggplot2::geom_point(data = all_func_res_all[all_func_res_all$Method != 'SNP\nFine-mapping' & all_func_res_all$Method != 'Nearest\nGene', ], ggplot2::aes(colour = Z), size = point_size) +
-    ggplot2::scale_colour_gradientn(colours = c("#0066FF", "#0099FF", "#FFFFFF", "#FF6666", "#FF0000"), na.value = NA, name = "Z-score", limits = c(-max(abs(all_func_res_all$Z), na.rm = TRUE), max(abs(all_func_res_all$Z), na.rm = TRUE)), values = x) +
+    # ...and behind CALDERA genes whose probability exceeds the HC threshold
+    # (same solid-square-behind treatment as colocalised genes).
+    ggplot2::geom_point(data = all_func_res_all[grepl('^CALDERA', all_func_res_all$Method) & !is.na(all_func_res_all$Prio) & all_func_res_all$Prio > caldera_hc_thresh, ], ggplot2::aes(x = Panel, y = ID), colour = 'black', shape = 15, size = point_size + 2) +
+    # SuSiE fine-mapping / Nearest gene: a solid BLACK presence marker.
+    ggplot2::geom_point(data = all_func_res_all[(grepl('^SuSiE', all_func_res_all$Method) | all_func_res_all$Method == 'Nearest\nGene') & !is.na(all_func_res_all$Z), ], ggplot2::aes(x = Panel, y = ID), colour = 'black', size = point_size + 1)
+
+  # TWAS / PWAS / SMR: directional Z, blue→white→red.
+  if (has_signed) heatmap <- heatmap +
+    ggplot2::geom_point(data = signed_rows, ggplot2::aes(colour = Z), size = point_size) +
+    ggplot2::scale_colour_gradientn(colours = c("#0066FF", "#0099FF", "#FFFFFF", "#FF6666", "#FF0000"), na.value = NA, name = "TWAS/PWAS Z-score", limits = c(-mz, mz), values = x, guide = cbar(1))
+  # MAGMA: non-directional magnitude, white→green on its own colour scale.
+  if (has_magma) {
+    if (has_signed) heatmap <- heatmap + ggnewscale::new_scale_colour()
+    heatmap <- heatmap +
+      ggplot2::geom_point(data = magma_rows, ggplot2::aes(colour = Z), size = point_size) +
+      ggplot2::scale_colour_gradientn(colours = c("#FFFFFF", "#00CC66"), na.value = NA, name = "MAGMA Z score", limits = c(0, mm), guide = cbar(2))
+  }
+  # CALDERA facet: a PURPLE circle shaded by the gene's maximum CALDERA probability,
+  # drawn ON TOP of the black top-gene circle / HC square so those read as a ring /
+  # square behind it (mirrors FDR-sig + coloc TWAS/PWAS).
+  if (has_caldera) heatmap <- heatmap +
+    ggplot2::geom_point(data = all_func_res_all[grepl('^CALDERA', all_func_res_all$Method) & !is.na(all_func_res_all$Prio), ], ggplot2::aes(x = Panel, y = ID, fill = Prio), shape = 21, colour = 'grey35', stroke = 0.3, size = point_size) +
+    ggplot2::scale_fill_gradient(low = '#efe6f7', high = '#5b2d91', limits = c(0, 1), breaks = c(0, 0.5, 1), na.value = 'grey90', name = "CALDERA probability", guide = cbar(3))
+
+  heatmap <- heatmap +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
-                   plot.title = ggplot2::element_text(hjust = 0.5)) +
+                   plot.title = ggplot2::element_text(hjust = 0.5),
+                   legend.position = "top", legend.box = "horizontal", legend.title = ggplot2::element_text(size = font_size - 3)) +
     ggplot2::labs(x = '', y = '', title = if (nzchar(title)) title else NULL) +
     ggplot2::theme(text = ggplot2::element_text(size = font_size),
                    plot.margin = ggplot2::margin(t = 5.5, r = 5.5, b = 5.5,
                                                  l = left_pad_pt, unit = "pt"))
+
+  # Drug-target strip markers (fixed aesthetics — no mapped scale). Colour encodes
+  # the link class (dark = pharmacological response; grey = drug-induced expression
+  # signature); shape encodes direction (circle = none; ▼ shape 25 = down; ▲ shape
+  # 24 = up — inhibition/down-regulation vs activation/up-regulation per the class).
+  if (has_drug_strip) {
+    sdat <- all_func_res_all[all_func_res_all$Group == drug_group & !is.na(all_func_res_all$link_class), ]
+    sub  <- function(cls, dir) if (identical(dir, 'none'))
+      sdat[sdat$link_class == cls & !(sdat$direction %in% c('up', 'down')), ]
+      else sdat[sdat$link_class == cls & sdat$direction %in% dir, ]
+    DK <- '#1A1A1A'; GY <- '#9E9E9E'
+    heatmap <- heatmap +
+      ggplot2::geom_point(data = sub('pharmacological',     'none'), ggplot2::aes(x = Panel, y = ID), shape = 16, colour = DK, size = point_size) +
+      ggplot2::geom_point(data = sub('pharmacological',     'down'), ggplot2::aes(x = Panel, y = ID), shape = 25, colour = DK, fill = DK, size = point_size) +
+      ggplot2::geom_point(data = sub('pharmacological',     'up'),   ggplot2::aes(x = Panel, y = ID), shape = 24, colour = DK, fill = DK, size = point_size) +
+      ggplot2::geom_point(data = sub('expression-signature', 'none'), ggplot2::aes(x = Panel, y = ID), shape = 16, colour = GY, size = point_size) +
+      ggplot2::geom_point(data = sub('expression-signature', 'down'), ggplot2::aes(x = Panel, y = ID), shape = 25, colour = GY, fill = GY, size = point_size) +
+      ggplot2::geom_point(data = sub('expression-signature', 'up'),   ggplot2::aes(x = Panel, y = ID), shape = 24, colour = GY, fill = GY, size = point_size)
+  }
 
   if (locus_mode) {
     # `space = "free_y"` gives each locus row a height proportional to its
@@ -198,135 +294,176 @@ build_mol_assoc_gtable <- function(all_func_res, locus_mode, locus_map,
       gt$widths[panel_l] <- group_siz$Width[i] * gt$widths[panel_l]
     }
   }
-  reserve_legend_space(gt, panel_h_pt)
+  # Legends are horizontal across the top, so no right-hand reservation is needed
+  # (reserve_legend_space handled the old vertical right-side colourbars).
+  gt
+}
+
+#' Single-GWAS Summary body for the Molecular Associations tab.
+#'
+#' Extracted from the tab body so both the single-GWAS and compare
+#' bodies can live in the DOM permanently under conditionalPanel gates
+#' (see `molAssocUI`). Keeping the widgets bound at all times avoids
+#' the plot-disappearance and download-routing breakage that happened
+#' when this content was swapped in via `renderUI`.
+mol_assoc_single_ui <- function(ns) {
+  tagList(
+    p("This tab shows a heatmap summarising, for each gene, whether it is associated with the trait across every method and reference panel included in the analysis. Use ", tags$b("Filter data"), " to control which results appear and ", tags$b("Plot options"), " to customise or download the figure."),
+    hr(),
+    tags$details(class = "gd-details",
+      tags$summary("Filter data"),
+      tags$div(class = "gd-details-body",
+        tags$p(class = "gd-details-intro",
+          "Choose which molecular-association results appear in the heatmap, ",
+          "restrict the view to specific genes, and decide how a gene is ",
+          "labelled ", tags$em("high-confidence"), "."),
+        fluidRow(
+          # These four selectInputs live behind `output$mol_body` renderUI
+          # (built server-side in molAssocServer), so their client-side
+          # binding doesn't exist until the user visits the tab. Populating
+          # via updateSelectInput races with binding — messages sent before
+          # the widget is bound are silently dropped, leaving empty
+          # dropdowns. Render each widget via its own renderUI so choices
+          # are baked in at widget-creation time.
+          column(4,
+            uiOutput(ns("selected_methods_mol_ui")),
+            uiOutput(ns("mol_nearest_pc_ui")),
+            uiOutput(ns("selected_expr_panels_mol_ui")),
+            uiOutput(ns("selected_protein_panels_mol_ui"))
+          ),
+          column(4,
+            textInput(ns("geneInput_mol"), "Show only these genes (comma- or space-separated):"),
+            uiOutput(ns("selected_group_hc_mol_ui"))
+          ),
+          column(4,
+            radioButtons(ns("mol_layout"), "Feature ordering:",
+                         choices = c("Alphabetical" = "alphabetical",
+                                     "By locus (genomic position)" = "locus"),
+                         selected = "alphabetical"),
+            radioButtons(ns("conf_only_mol"), "Show high-confidence genes only :",
+                         choices = c("True" = T, "False" = F), selected = T),
+            numericInput(ns("caldera_hc_thresh"),
+                         "CALDERA high-confidence threshold:",
+                         value = 0.5, min = 0, max = 1, step = 0.05)
+          )
+        )
+      )
+    ),
+    tags$details(class = "gd-details",
+      tags$summary("Plot options"),
+      tags$div(class = "gd-details-body",
+        tags$p(class = "gd-details-intro",
+          "Customise how the heatmap looks (title, theme, font size, point size) ",
+          "and download it as a PNG, PDF, or SVG at the size and resolution you choose."),
+        fluidRow(
+          column(4,
+            textInput(ns("plot_title"), "Plot title (optional):", value = ""),
+            selectInput(ns("plot_theme"), "Theme:",
+                        choices = c("Black & white" = "bw",
+                                    "Minimal" = "minimal",
+                                    "Classic" = "classic",
+                                    "Light" = "light"),
+                        selected = "bw")
+          ),
+          column(4,
+            sliderInput(ns("plot_font_size"), "Font size (pt):",
+                        min = 10, max = 20, value = 14, step = 1),
+            sliderInput(ns("plot_point_size"), "Point size:",
+                        min = 2, max = 8, value = 4, step = 1)
+          ),
+          column(4,
+            selectInput(ns("dl_format"), "Download format:",
+                        choices = c("PNG" = "png", "PDF" = "pdf", "SVG" = "svg"),
+                        selected = "png"),
+            selectInput(ns("dl_units"), "Units:",
+                        choices = .dl_units_choices, selected = "in"),
+            numericInput(ns("dl_width"), "Width:",
+                         value = 12, min = 0.1, max = 20000, step = 0.5),
+            numericInput(ns("dl_height"), "Height:",
+                         value = 8, min = 0.1, max = 20000, step = 0.5),
+            conditionalPanel(
+              condition = sprintf("input['%s'] == 'png'", ns("dl_format")),
+              numericInput(ns("dl_dpi"), "Resolution (DPI, PNG only):",
+                           value = 300, min = 72, max = 600, step = 25)
+            ),
+            downloadButton(ns("download_plot"), "Download plot")
+          )
+        )
+      )
+    ),
+    br(),
+    uiOutput(ns("message_too_large_mol")),
+    uiOutput(ns("message_no_genes_mol")),
+    uiOutput(ns("message_no_positions_mol")),
+    uiOutput(ns("mol_assoc_plot.ui"))
+  )
 }
 
 #' Molecular Associations module UI
 #'
 #' @param id Module namespace id
 #' @return UI elements for the Molecular Associations tab
+# Helper: the per-method tabPanel list, used inside both the flat
+# (single-GWAS) and nested (multi-GWAS) mol_assoc structures. Method
+# tabs live in a tabsetPanel with id `mol_method_tabs` in both cases
+# so the config-flag visibility observer can target them consistently.
+.mol_method_tab_panels <- function(ns) list(
+  tabPanel(title = "Summary", value = "summary",
+    mol_assoc_single_ui(ns)
+  ),
+  tabPanel(title = "MAGMA", value = "magma",
+    br(),
+    p("MAGMA gene association results for the selected GWAS."), hr(), br(),
+    fluidRow(column(width = 6, dataTableOutput(ns("mol_assoc_magma_table")))),
+    mol_table_legend("magma"), br()
+  ),
+  tabPanel(title = "Expression - FUSION", value = "expr_fusion",
+    br(),
+    p("Differential expression association results from FUSION for the selected GWAS."), hr(), br(),
+    fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_fusion_expr_table")))),
+    mol_table_legend("fusion"), br()
+  ),
+  tabPanel(title = "Protein - FUSION", value = "prot_fusion",
+    br(),
+    p("Differential protein level association results from FUSION for the selected GWAS."), hr(), br(),
+    fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_fusion_protein_table")))),
+    mol_table_legend("fusion"), br()
+  ),
+  tabPanel(title = "Expression - SMR", value = "expr_smr",
+    br(),
+    p("Differential expression association results from SMR for the selected GWAS."), hr(), br(),
+    fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_smr_expr_table")))),
+    mol_table_legend("smr_expr"), br()
+  ),
+  tabPanel(title = "Protein - SMR", value = "prot_smr",
+    br(),
+    p("Differential protein level association results from SMR for the selected GWAS."), hr(), br(),
+    fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_smr_protein_table")))),
+    mol_table_legend("smr_protein"), br()
+  )
+)
+
+.mol_panel_info_tab <- function(ns) tabPanel(
+  title = "Panel Info.", value = "panel_info",
+  p("Number of features and individuals for each reference panel used by the pipeline (bundle-level; identical for every GWAS)."),
+  hr(), br(),
+  fluidRow(column(width = 7, dataTableOutput(ns("panel_info_table")))),
+  mol_table_legend("panel"), br()
+)
+
 molAssocUI <- function(id) {
   ns <- NS(id)
 
   tabPanel(
     title = "Molecular Associations",
     br(),
-    p("This tab shows molecular association results. Select the tabs below to see a summary of results across methods, or method-specific results tables."),
+    p("Molecular association results. On multi-GWAS bundles the per-trait content (Summary + MAGMA / FUSION / SMR tables) lives under the Single GWAS sub-tab, Multi-GWAS shows the cross-GWAS gene comparison, and Panel Info is bundle-level. On single-GWAS bundles the per-trait tabs and Panel Info sit at the top level directly."),
+    uiOutput(ns("mol_cross_ancestry_note")),
     hr(),
-    tabsetPanel(
-      id = ns("mol_assoc_tabset"),
-      tabPanel(
-        title = "Summary",
-        br(),
-        p("This tab shows a heatmap summarising, for each gene, whether it is associated with the trait across every method and reference panel included in the analysis. Use ", tags$b("Filter data"), " to control which results appear and ", tags$b("Plot options"), " to customise or download the figure."),
-        hr(),
-        tags$details(class = "gd-details",
-          tags$summary("Filter data"),
-          tags$div(class = "gd-details-body",
-            tags$p(class = "gd-details-intro",
-              "Choose which molecular-association results appear in the heatmap, ",
-              "restrict the view to specific genes, and decide how a gene is ",
-              "labelled ", tags$em("high-confidence"), "."),
-            fluidRow(
-              column(4,
-                selectInput(ns("selected_methods_mol"), "Include results from these methods:", "", multiple = T),
-                selectInput(ns("selected_expr_panels_mol"), "Include expression / splicing panels:", "", multiple = T),
-                selectInput(ns("selected_protein_panels_mol"), "Include protein panels:", "", multiple = T)
-              ),
-              column(4,
-                textInput(ns("geneInput_mol"), "Show only these genes (comma- or space-separated):"),
-                selectInput(ns("selected_group_hc_mol"),
-                            "Define 'high-confidence' as significant in any of:",
-                            "", multiple = T)
-              ),
-              column(4,
-                radioButtons(ns("mol_layout"), "Feature ordering:",
-                             choices = c("Alphabetical" = "alphabetical",
-                                         "By locus (genomic position)" = "locus"),
-                             selected = "alphabetical"),
-                radioButtons(ns("conf_only_mol"), "Show high-confidence genes only :",
-                             choices = c("True" = T, "False" = F), selected = T)
-              )
-            )
-          )
-        ),
-        tags$details(class = "gd-details",
-          tags$summary("Plot options"),
-          tags$div(class = "gd-details-body",
-            tags$p(class = "gd-details-intro",
-              "Customise how the heatmap looks (title, theme, font size, point size) ",
-              "and download it as a PNG, PDF, or SVG at the size and resolution you choose."),
-            fluidRow(
-              column(4,
-                textInput(ns("plot_title"), "Plot title (optional):", value = ""),
-                selectInput(ns("plot_theme"), "Theme:",
-                            choices = c("Black & white" = "bw",
-                                        "Minimal" = "minimal",
-                                        "Classic" = "classic",
-                                        "Light" = "light"),
-                            selected = "bw")
-              ),
-              column(4,
-                sliderInput(ns("plot_font_size"), "Font size (pt):",
-                            min = 10, max = 20, value = 14, step = 1),
-                sliderInput(ns("plot_point_size"), "Point size:",
-                            min = 2, max = 8, value = 4, step = 1)
-              ),
-              column(4,
-                selectInput(ns("dl_format"), "Download format:",
-                            choices = c("PNG" = "png", "PDF" = "pdf", "SVG" = "svg"),
-                            selected = "png"),
-                numericInput(ns("dl_width"), "Width (inches):",
-                             value = 12, min = 2, max = 40, step = 0.5),
-                numericInput(ns("dl_height"), "Height (inches):",
-                             value = 8, min = 2, max = 40, step = 0.5),
-                conditionalPanel(
-                  condition = sprintf("input['%s'] == 'png'", ns("dl_format")),
-                  numericInput(ns("dl_dpi"), "Resolution (DPI, PNG only):",
-                               value = 300, min = 72, max = 600, step = 25)
-                ),
-                downloadButton(ns("download_plot"), "Download plot")
-              )
-            )
-          )
-        ),
-        br(),
-        uiOutput(ns("message_too_large_mol")),
-        uiOutput(ns("message_no_genes_mol")),
-        uiOutput(ns("message_no_positions_mol")),
-        uiOutput(ns("mol_assoc_plot.ui"))
-      ),
-      tabPanel(title = "MAGMA", br(),
-        p("This tab shows MAGMA gene association results."), hr(), br(),
-        fluidRow(column(width = 6, dataTableOutput(ns("mol_assoc_magma_table")))),
-        mol_table_legend("magma"), br()
-      ),
-      tabPanel(title = "Expression - FUSION", br(),
-        p("This tab shows differential expression association results from FUSION."), hr(), br(),
-        fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_fusion_expr_table")))),
-        mol_table_legend("fusion"), br()
-      ),
-      tabPanel(title = "Protein - FUSION", br(),
-        p("This tab shows differential protein level association results from FUSION."), hr(), br(),
-        fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_fusion_protein_table")))),
-        mol_table_legend("fusion"), br()
-      ),
-      tabPanel(title = "Expression - SMR", br(),
-        p("This tab shows differential expression association results from SMR"), hr(), br(),
-        fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_smr_expr_table")))),
-        mol_table_legend("smr_expr"), br()
-      ),
-      tabPanel(title = "Protein - SMR", br(),
-        p("This tab shows differential protein level association results from SMR"), hr(), br(),
-        fluidRow(column(width = 9, dataTableOutput(ns("mol_assoc_smr_protein_table")))),
-        mol_table_legend("smr_protein"), br()
-      ),
-      tabPanel(title = "Panel Info.", br(),
-        p("This tab shows the number of features and individuals for each panel."), hr(), br(),
-        fluidRow(column(width = 7, dataTableOutput(ns("panel_info_table")))),
-        mol_table_legend("panel"), br()
-      )
-    )
+    # Dynamic tab structure — flat for single-GWAS bundles, nested
+    # (Single GWAS / Multi-GWAS / Panel Info) for multi-GWAS bundles.
+    # Built server-side via renderUI in molAssocServer.
+    uiOutput(ns("mol_body"))
   )
 }
 
@@ -336,50 +473,234 @@ molAssocUI <- function(id) {
 #' @param gwas_data Reactive returning the loaded GWAS data list
 #' @param selected_gwas Reactive returning the currently selected GWAS name
 #' @param config_flags Reactive returning a list from parse_config_flags()
-molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
+molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
+                            selected_gwas_multi = NULL,
+                            comparison_mode = NULL,
+                            comparison_long = NULL) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
-    ########
-    # Show/hide tabs based on config
-    ########
+    # Cross-GWAS gene compare sub-module. Registered unconditionally so its
+    # outputs exist even when we're in single-GWAS mode; it self-guards via
+    # its own reactives.
+    if (!is.null(selected_gwas_multi) && !is.null(comparison_long)) {
+      gene_compare_server("gene_compare",
+                            gwas_data, selected_gwas_multi, comparison_long)
+    }
 
-    observeEvent(config_flags(), {
-      cf <- config_flags()
-      tab_id <- "mol_assoc_tabset"
-      if (!cf$magma_gene) hideTab(tab_id, "MAGMA")
-      if (!cf$twas) hideTab(tab_id, "Expression - FUSION")
-      if (!any(cf$pwas_panel_rosmap, cf$pwas_panel_banner)) hideTab(tab_id, "Protein - FUSION")
-      if (!cf$smr_expression) hideTab(tab_id, "Expression - SMR")
-      if (!cf$smr_protein_panel_rosmap) hideTab(tab_id, "Protein - SMR")
+    # Per-tab GWAS picker for the Single GWAS sub-tab. Renders every
+    # per-GWAS view (Summary heatmap, MAGMA table, FUSION tables,
+    # SMR tables) for the picked GWAS. renderUI so choices are baked
+    # in at widget creation.
+    # Dynamic tab-body structure. Rebuilt only when comparison_mode()
+    # changes (bundle-fixed), so the method-tab dataTable outputs are
+    # created once per bundle load and their bindings stay stable.
+    #
+    #   single-GWAS: flat tabsetPanel(Summary, MAGMA, FUSION, SMR, Panel Info)
+    #   multi-GWAS:  outer tabsetPanel(Single GWAS [nested method tabs +
+    #                                    GWAS picker], Multi-GWAS, Panel Info)
+    #
+    # `mol_method_tabs` is the id of the tabsetPanel containing the
+    # per-method tabs in either mode, so apply_mol_assoc_visibility can
+    # target it consistently.
+    output$mol_body <- renderUI({
+      ns_local <- session$ns
+      method_tabs <- .mol_method_tab_panels(ns_local)
+      # Effector-gene prioritisation (PoPS / CALDERA / credible-set coding) is
+      # mounted as a method tab here rather than a top-level tab (feedback x).
+      # effectorUI uses its own absolute "effector" namespace, matched by the
+      # top-level effectorServer("effector", ...) call in app.R; DOM nesting
+      # does not affect that binding. Shown only when effector analyses ran.
+      if (isTRUE(config_flags()$effector))
+        method_tabs <- c(method_tabs, list(effectorUI("effector")))
+      panel_info <- .mol_panel_info_tab(ns_local)
+      is_multi <- !is.null(selected_gwas_multi) &&
+                    length(selected_gwas_multi()) > 1L
+
+      if (is_multi) {
+        tabsetPanel(
+          id = ns_local("mol_assoc_tabset"),
+          tabPanel(
+            title = "Single GWAS", value = "single_gwas",
+            uiOutput(ns_local("mol_single_gwas_ui")),
+            do.call(tabsetPanel,
+                     c(list(id = ns_local("mol_method_tabs")), method_tabs))
+          ),
+          tabPanel(
+            title = "Multi-GWAS", value = "multi_gwas",
+            gene_compare_ui(NS(ns_local("gene_compare")))
+          ),
+          panel_info
+        )
+      } else {
+        do.call(tabsetPanel,
+                 c(list(id = ns_local("mol_method_tabs")),
+                   method_tabs,
+                   list(panel_info)))
+      }
+    })
+
+    # Picker rendered lazily inside the Single-GWAS sub-tab body
+    # (multi-mode only). Style is embedded here rather than in a
+    # UI-side wrapper div, so a NULL return in single-mode leaves no
+    # residual margin.
+    if (!is.null(selected_gwas_multi)) {
+      output$mol_single_gwas_ui <- renderUI({
+        gwas_vec <- selected_gwas_multi()
+        req(length(gwas_vec) >= 1)
+        cur <- isolate(input$mol_single_gwas)
+        keep <- if (!is.null(cur) && cur %in% gwas_vec) cur else gwas_vec[1L]
+        choices <- gwas_choices(gwas_data(), gwas_vec)
+        widest <- max(nchar(names(choices)), 12L, na.rm = TRUE)
+        w_px   <- max(320L, as.integer(round(widest * 8.5)) + 60L)
+        div(style = sprintf("width: %dpx; margin-bottom: 10px;", w_px),
+          selectInput(session$ns("mol_single_gwas"), "GWAS:",
+                       choices = choices, selected = keep,
+                       multiple = FALSE, width = "100%"))
+      })
+    }
+
+    # Fallback for outputs that fire before the picker widget has been
+    # bound on the client.
+    .pick_mol_gwas <- function() {
+      v <- input$mol_single_gwas
+      if (is.null(v) || !nzchar(v)) selected_gwas() else v
+    }
+
+    # TRUE when the picked GWAS was analysed with ancestry-mismatched (European)
+    # FUSION/SMR weight panels. package_results sets gwas_qc$cross_ancestry_weights
+    # and NA-outs the COLOC (PP3/PP4) and HEIDI columns in that case, because those
+    # colocalisation tests are not valid across ancestries. Used to flag this in the
+    # UI and to drop the (all-NA) COLOC/HEIDI columns from the FUSION/SMR tables.
+    .mol_cross_ancestry <- function() {
+      g <- .pick_mol_gwas()
+      if (is.null(gwas_data()) || is.null(g)) return(FALSE)
+      qc <- tryCatch(gd_read(gwas_data(), g, "gwas_qc"), error = function(e) NULL)
+      isTRUE(qc$cross_ancestry_weights)
+    }
+
+    output$mol_cross_ancestry_note <- renderUI({
+      req(gwas_data())
+      if (!.mol_cross_ancestry()) return(NULL)
+      div(style = paste0(
+            "border: 1px solid var(--gd-border); ",
+            "border-left: 4px solid var(--gd-accent-2); ",
+            "background: var(--gd-panel-2); color: var(--gd-text-mute); ",
+            "border-radius: var(--gd-r-card, 12px); ",
+            "padding: 10px 14px; margin-top: 8px; font-size: 0.9em;"),
+        tags$strong(style = "color: var(--gd-text);", "Cross-ancestry analysis. "),
+        "This GWAS is non-European, while the FUSION and SMR weight panels are ",
+        "European-ancestry. The TWAS/SMR effect estimates (Z / BETA) on the FUSION ",
+        "and SMR tabs below are still informative, but colocalisation (COLOC ",
+        "PP3/PP4) and the SMR HEIDI test are not valid across ancestries, so those ",
+        "columns are omitted. MAGMA is ancestry-matched and unaffected."
+      )
     })
 
     ########
-    # Update selectInputs when summary data changes
+    # Show/hide method sub-tabs based on config
     ########
 
+    # Hide method sub-tabs when the pipeline didn't run the corresponding
+    # analysis. `mol_method_tabs` is the id of the tabsetPanel containing
+    # the method tabs in both single- and multi-GWAS modes (see the
+    # renderUI above), so this observer works for either.
+    apply_mol_assoc_visibility <- function() {
+      cf <- config_flags()
+      if (is.null(cf)) return()
+      tab_id <- "mol_method_tabs"
+      if (cf$magma_gene) showTab(tab_id, "magma") else hideTab(tab_id, "magma")
+      if (cf$twas) showTab(tab_id, "expr_fusion") else hideTab(tab_id, "expr_fusion")
+      if (any(cf$pwas_panel_rosmap, cf$pwas_panel_banner))
+        showTab(tab_id, "prot_fusion") else hideTab(tab_id, "prot_fusion")
+      if (cf$smr_expression) showTab(tab_id, "expr_smr") else hideTab(tab_id, "expr_smr")
+      if (cf$smr_protein_panel_rosmap) showTab(tab_id, "prot_smr") else hideTab(tab_id, "prot_smr")
+    }
+
+    # Fire on config_flags(), but also after mol_body renders so the
+    # target tabsetPanel exists on the client. `input$mol_method_tabs`
+    # only fires once the tabsetPanel is bound — using it as a
+    # dependency guarantees the messages aren't dropped.
     observe({
-      all_func_res <- mol_assoc_summary_data()
-      req(all_func_res)
+      req(input$mol_method_tabs)
+      apply_mol_assoc_visibility()
+    })
 
-      methods <- unique(all_func_res$Method)
-      updateSelectInput(session, "selected_methods_mol", choices = methods, selected = methods)
+    ########
+    # Filter-widget choice population
+    ########
 
-      expr_panels <- unique(all_func_res$Panel[all_func_res$Type == 'Expr.' | all_func_res$Type == 'Splice'])
-      updateSelectInput(session, "selected_expr_panels_mol", choices = expr_panels, selected = expr_panels)
+    # Bundle-anchored summary reactive: reads the first GWAS in the bundle
+    # (methods and panels are bundle-level via config flags, so choices are
+    # stable across GWAS-picker changes in multi-mode). Using this instead
+    # of `mol_assoc_summary_data()` avoids the filter widgets being torn
+    # down and rebuilt every time the user switches the per-tab GWAS picker.
+    bundle_mol_summary_data <- reactive({
+      req(gwas_data(), config_flags())
+      g0 <- gd_gwas(gwas_data())[1L]
+      build_mol_assoc_data(gwas_data(), g0, config_flags())
+    })
 
-      protein_panels <- unique(all_func_res$Panel[all_func_res$Type == 'Protein'])
-      updateSelectInput(session, "selected_protein_panels_mol", choices = protein_panels, selected = protein_panels)
+    output$selected_methods_mol_ui <- renderUI({
+      req(bundle_mol_summary_data())
+      methods <- unique(bundle_mol_summary_data()$Method)
+      # Default to the L=1 SuSiE/CALDERA results; the L=10 variants are available
+      # to add (feedback 2).
+      default <- methods[!methods %in% c("SuSiE (L=10)", "CALDERA (L=10)")]
+      selectInput(session$ns("selected_methods_mol"),
+                  "Include results from these methods:",
+                  choices = methods, selected = default, multiple = TRUE)
+    })
 
-      res_group <- paste0(all_func_res$Method, '\n', all_func_res$Type)
-      res_group[res_group == 'SNP\nFine-mapping\n'] <- 'SuSiE'
-      res_group[res_group == 'MAGMA\n'] <- 'MAGMA'
-      res_group[res_group == 'Nearest\nGene\n'] <- 'Nearest\nGene'
+    # Protein-coding toggle for the Nearest-gene facet — shown only when the
+    # bundle carries the protein-coding nearest list (clump_pc) and the Nearest
+    # facet is present.
+    output$mol_nearest_pc_ui <- renderUI({
+      req(gwas_data())
+      nb <- tryCatch(gd_read(gwas_data(), gd_gwas(gwas_data())[1L], "mol_assoc/nearest"),
+                     error = function(e) NULL)
+      pc <- safe_access(nb, "clump_pc")
+      if (is.null(pc) || length(pc) == 0) return(NULL)
+      checkboxInput(session$ns("mol_nearest_pc"),
+                    "Nearest gene: protein-coding only", value = FALSE)
+    })
 
-      hc_groups <- c('SuSiE', 'FUSION\nExpr.', 'FUSION\nSplice', 'SMR\nExpr.', 'FUSION\nProtein', 'SMR\nProtein')
-      hc_groups <- hc_groups[hc_groups %in% res_group]
+    output$selected_expr_panels_mol_ui <- renderUI({
+      req(bundle_mol_summary_data())
+      d <- bundle_mol_summary_data()
+      panels <- unique(d$Panel[d$Type == 'Expr.' | d$Type == 'Splice'])
+      selectInput(session$ns("selected_expr_panels_mol"),
+                  "Include expression / splicing panels:",
+                  choices = panels, selected = panels, multiple = TRUE)
+    })
 
-      updateSelectInput(session, "selected_group_hc_mol", choices = hc_groups, selected = hc_groups)
+    output$selected_protein_panels_mol_ui <- renderUI({
+      req(bundle_mol_summary_data())
+      d <- bundle_mol_summary_data()
+      panels <- unique(d$Panel[d$Type == 'Protein'])
+      selectInput(session$ns("selected_protein_panels_mol"),
+                  "Include protein panels:",
+                  choices = panels, selected = panels, multiple = TRUE)
+    })
+
+    output$selected_group_hc_mol_ui <- renderUI({
+      req(bundle_mol_summary_data())
+      d <- bundle_mol_summary_data()
+      # HC units keep the L distinction for SuSiE/CALDERA (so L=1 vs L=10 can be
+      # chosen separately); FUSION/SMR keep their Method+Type group label.
+      res_group <- paste0(d$Method, '\n', d$Type)
+      res_group[res_group == 'MAGMA\n']             <- 'MAGMA'
+      res_group[res_group == 'Nearest\nGene\n']     <- 'Nearest\nGene'
+      res_group <- sub('\n$', '', res_group)   # "SuSiE (L=1)\n" -> "SuSiE (L=1)"
+      ord <- c('SuSiE (L=1)', 'SuSiE (L=10)', 'FUSION\nExpr.', 'FUSION\nSplice',
+               'SMR\nExpr.', 'FUSION\nProtein', 'SMR\nProtein',
+               'CALDERA (L=1)', 'CALDERA (L=10)', 'CALDERA')
+      hc_groups <- ord[ord %in% res_group]
+      # Default: L=1 criteria; L=10 variants available to add.
+      default <- setdiff(hc_groups, c('SuSiE (L=10)', 'CALDERA (L=10)'))
+      selectInput(session$ns("selected_group_hc_mol"),
+                  "Define 'high-confidence' as significant in any of:",
+                  choices = hc_groups, selected = default, multiple = TRUE)
     })
 
     ########
@@ -387,7 +708,7 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     ########
 
     output$mol_assoc_magma_table <- renderDataTable({
-      req(gwas_data(), selected_gwas())
+      req(gwas_data()); req(.pick_mol_gwas())
       js <- c(
         "function(row, data, displayNum, index){",
         "  var x = data[4];",
@@ -397,15 +718,15 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         "}"
       )
 
-      tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/magma")
+      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/magma")
 
-      datatable(tmp, rownames = F, options = list(
+      datatable(tmp, rownames = F, selection = "none", options = list(
         rowCallback = JS(js),
         columnDefs = list(list(className = 'dt-center', targets = 0:5))))
     })
 
     output$mol_assoc_fusion_expr_table <- renderDataTable({
-      req(gwas_data(), selected_gwas())
+      req(gwas_data()); req(.pick_mol_gwas())
       js <- c(
         "function(row, data, displayNum, index){",
         "  var x = data[7];",
@@ -415,7 +736,8 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         "}"
       )
 
-      tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/exp/fusion")$res
+      cross <- .mol_cross_ancestry()
+      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/exp/fusion")$res
       tmp$TWAS.Z <- round(tmp$TWAS.Z, 3)
       tmp$`High Confidence` <- tmp$TWAS.P.FDR < 0.05 & tmp$COLOC_logical
       tmp$COLOC_logical <- NULL
@@ -425,15 +747,18 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       names(tmp)[names(tmp) == 'TWAS.P'] <- 'P'
       names(tmp)[names(tmp) == 'TWAS.P.FDR'] <- 'P.FDR'
 
-      tmp <- tmp[, c("PANEL","CHR","P0","P1","Ensembl ID","Gene Symbol","Z","P","P.FDR","COLOC.PP3","COLOC.PP4","High Confidence"), with = F]
+      keep <- c("PANEL","CHR","P0","P1","Ensembl ID","Gene Symbol","Z","P","P.FDR")
+      # COLOC is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
+      if (!cross) keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence")
+      tmp <- tmp[, keep, with = F]
 
-      datatable(tmp, rownames = F, options = list(
+      datatable(tmp, rownames = F, selection = "none", options = list(
         rowCallback = JS(js),
-        columnDefs = list(list(className = 'dt-center', targets = 0:11))))
+        columnDefs = list(list(className = 'dt-center', targets = 0:(ncol(tmp) - 1)))))
     })
 
     output$mol_assoc_fusion_protein_table <- renderDataTable({
-      req(gwas_data(), selected_gwas())
+      req(gwas_data()); req(.pick_mol_gwas())
       js <- c(
         "function(row, data, displayNum, index){",
         "  var x = data[7];",
@@ -443,7 +768,8 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         "}"
       )
 
-      tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/protein/fusion")$res
+      cross <- .mol_cross_ancestry()
+      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/protein/fusion")$res
       tmp$pwas_all.Z <- round(tmp$pwas_all.Z, 3)
       tmp$`High Confidence` <- tmp$pwas_all.P.FDR < 0.05 & tmp$COLOC_logical
       tmp$COLOC_logical <- NULL
@@ -453,29 +779,39 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       names(tmp)[names(tmp) == 'pwas_all.P'] <- 'P'
       names(tmp)[names(tmp) == 'pwas_all.P.FDR'] <- 'P.FDR'
 
-      tmp <- tmp[, c("PANEL","CHR","P0","P1","Ensembl ID","Gene Symbol","Z","P","P.FDR","COLOC.PP3","COLOC.PP4","High Confidence"), with = F]
+      keep <- c("PANEL","CHR","P0","P1","Ensembl ID","Gene Symbol","Z","P","P.FDR")
+      # COLOC is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
+      if (!cross) keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence")
+      tmp <- tmp[, keep, with = F]
 
-      datatable(tmp, rownames = F, options = list(
+      datatable(tmp, rownames = F, selection = "none", options = list(
         rowCallback = JS(js),
-        columnDefs = list(list(className = 'dt-center', targets = 0:11))))
+        columnDefs = list(list(className = 'dt-center', targets = 0:(ncol(tmp) - 1)))))
     })
 
     output$mol_assoc_smr_expr_table <- renderDataTable({
-      req(gwas_data(), selected_gwas())
+      req(gwas_data()); req(.pick_mol_gwas())
+      cross <- .mol_cross_ancestry()
+      # Exponential-format P (col 7) and P.FDR (col 8) always; P (HEIDI) (col 9)
+      # only when present. Null/NaN-safe so a missing value never breaks the render.
+      expo <- if (cross) "[7,8]" else "[7,8,9]"
       js <- c(
         "function(row, data, displayNum, index){",
-        "  var x = data[7];",
-        "  $('td:eq(7)', row).html(x.toExponential(2));",
-        "  var y = data[8];",
-        "  $('td:eq(8)', row).html(y.toExponential(2));",
-        "  var x = data[9];",
-        "  $('td:eq(9)', row).html(x.toExponential(2));",
+        paste0("  ", expo, ".forEach(function(i){ var v = data[i];"),
+        "    if (v !== null && v !== '' && v !== 'NA' && !isNaN(v)) {",
+        "      $('td:eq('+i+')', row).html(Number(v).toExponential(2)); }",
+        "  });",
         "}"
       )
 
-      tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/exp/smr")$res
-      tmp$`High Confidence` <- tmp$p_SMR.FDR < 0.05 & tmp$p_HEIDI > 0.05
-      tmp <- tmp[, c("PANEL","CHR","BP","Ensembl ID","Gene Symbol","b_SMR","se_SMR","p_SMR","p_SMR.FDR","p_HEIDI","High Confidence"), with = F]
+      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/exp/smr")$res
+      keep <- c("PANEL","CHR","BP","Ensembl ID","Gene Symbol","b_SMR","se_SMR","p_SMR","p_SMR.FDR")
+      # HEIDI is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
+      if (!cross) {
+        tmp$`High Confidence` <- tmp$p_SMR.FDR < 0.05 & tmp$p_HEIDI > 0.05
+        keep <- c(keep, "p_HEIDI", "High Confidence")
+      }
+      tmp <- tmp[, keep, with = F]
       tmp$b_SMR <- round(tmp$b_SMR, 3)
       tmp$se_SMR <- round(tmp$se_SMR, 3)
 
@@ -485,27 +821,29 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       names(tmp)[names(tmp) == 'p_SMR.FDR'] <- 'P.FDR'
       names(tmp)[names(tmp) == 'p_HEIDI'] <- "P (HEIDI)"
 
-      datatable(tmp, rownames = F, options = list(
+      datatable(tmp, rownames = F, selection = "none", options = list(
         rowCallback = JS(js),
-        columnDefs = list(list(className = 'dt-center', targets = 0:10))))
+        columnDefs = list(list(className = 'dt-center', targets = 0:(ncol(tmp) - 1)))))
     })
 
     output$mol_assoc_smr_protein_table <- renderDataTable({
-      req(gwas_data(), selected_gwas())
+      req(gwas_data()); req(.pick_mol_gwas())
+      cross <- .mol_cross_ancestry()
+      expo <- if (cross) "[7,8]" else "[7,8,9]"
       js <- c(
         "function(row, data, displayNum, index){",
-        "  var x = data[7];",
-        "  $('td:eq(7)', row).html(x.toExponential(2));",
-        "  var y = data[8];",
-        "  $('td:eq(8)', row).html(y.toExponential(2));",
-        "  var y = data[9];",
-        "  $('td:eq(9)', row).html(y.toExponential(2));",
+        paste0("  ", expo, ".forEach(function(i){ var v = data[i];"),
+        "    if (v !== null && v !== '' && v !== 'NA' && !isNaN(v)) {",
+        "      $('td:eq('+i+')', row).html(Number(v).toExponential(2)); }",
+        "  });",
         "}"
       )
 
-      tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/protein/smr")$res
-      tmp$`High Confidence` <- tmp$p_SMR.FDR < 0.05 & tmp$p_HEIDI > 0.05
-      tmp <- tmp[, c("PANEL","CHR","BP","Ensembl ID","Gene Symbol","b_SMR","se_SMR","p_SMR","p_SMR.FDR","p_HEIDI"), with = F]
+      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/protein/smr")$res
+      keep <- c("PANEL","CHR","BP","Ensembl ID","Gene Symbol","b_SMR","se_SMR","p_SMR","p_SMR.FDR")
+      # HEIDI is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
+      if (!cross) keep <- c(keep, "p_HEIDI")
+      tmp <- tmp[, keep, with = F]
       tmp$b_SMR <- round(tmp$b_SMR, 3)
       tmp$se_SMR <- round(tmp$se_SMR, 3)
 
@@ -515,9 +853,9 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       names(tmp)[names(tmp) == 'p_SMR.FDR'] <- 'P.FDR'
       names(tmp)[names(tmp) == 'p_HEIDI'] <- "P (HEIDI)"
 
-      datatable(tmp, rownames = F, options = list(
+      datatable(tmp, rownames = F, selection = "none", options = list(
         rowCallback = JS(js),
-        columnDefs = list(list(className = 'dt-center', targets = 0:9))))
+        columnDefs = list(list(className = 'dt-center', targets = 0:(ncol(tmp) - 1)))))
     })
 
     ########
@@ -550,12 +888,21 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         all_panel_info <- rbind(all_panel_info, tmp)
       }
 
+      # No TWAS/PWAS/SMR panels selected (or older bundle with no $panels) leaves
+      # all_panel_info NULL; guard so order()/datatable() don't error (feedback i).
+      if (is.null(all_panel_info) || nrow(all_panel_info) == 0) {
+        return(datatable(
+          data.frame(`Panel information` = "No TWAS / PWAS / SMR reference panels were used in this analysis.",
+                     check.names = FALSE),
+          rownames = FALSE, selection = "none", options = list(dom = "t")))
+      }
+
       all_panel_info <- all_panel_info[order(all_panel_info$Software, all_panel_info$Type, all_panel_info$Panel), ]
 
       names(all_panel_info)[names(all_panel_info) == 'N_indiv'] <- 'N Individuals'
       names(all_panel_info)[names(all_panel_info) == 'N_gene'] <- 'N Genes'
 
-      datatable(all_panel_info, rownames = F, options = list(
+      datatable(all_panel_info, rownames = F, selection = "none", options = list(
         columnDefs = list(list(className = 'dt-center', targets = '_all'))))
     })
 
@@ -564,20 +911,34 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     ########
 
     mol_assoc_summary_data <- reactive({
-      req(gwas_data(), selected_gwas(), config_flags())
-      build_mol_assoc_data(gwas_data(), selected_gwas(), config_flags())
+      req(gwas_data(), config_flags()); g <- .pick_mol_gwas(); req(g)
+      build_mol_assoc_data(gwas_data(), g, config_flags(),
+                           nearest_pc = isTRUE(input$mol_nearest_pc))
     })
 
-    # Gene -> locus lookup for the per-locus layout. Positions are resolved
-    # through the canonical reference (with a per-method harvest fallback) and
-    # scoped to the DISPLAYED genes only, so loci are tight clusters of the
-    # shown features rather than genome-wide bands.
+    # Positions for every gene that can appear, resolved ONCE per GWAS (this
+    # reactive depends on the unfiltered summary data, not the filter inputs, so
+    # it doesn't recompute when methods / HC / font change). Prefers the bundle's
+    # precomputed "mol_assoc/gene_positions" harvest map so the reference+harvest
+    # merge never re-reads the method blocks on the re-plot hot path; falls back
+    # to the live harvest on older bundles that predate the block.
+    mol_positions_all <- reactive({
+      req(gwas_data(), config_flags(), mol_assoc_summary_data()); g <- .pick_mol_gwas(); req(g)
+      ids <- unique(as.character(mol_assoc_summary_data()$ID))
+      hm <- tryCatch(gd_read(gwas_data(), g, "mol_assoc/gene_positions"),
+                     error = function(e) NULL)
+      resolve_feature_positions(ids, gwas_data(), g, config_flags(), harvest_map = hm)
+    })
+
+    # Gene -> locus lookup for the per-locus layout, scoped to the DISPLAYED genes
+    # only (so loci are tight clusters of the shown features). Just a subset of
+    # the cached positions + assign_loci on each filter change — cheap.
     mol_locus_map <- reactive({
-      req(gwas_data(), selected_gwas(), config_flags(), mol_assoc_summary_data_filtered())
+      req(mol_assoc_summary_data_filtered())
       ids <- unique(as.character(mol_assoc_summary_data_filtered()$ID))
       ids <- ids[ids != "Placeholder"]
-      pos <- resolve_feature_positions(ids, gwas_data(), selected_gwas(), config_flags())
-      assign_loci(pos)
+      pos <- mol_positions_all()
+      assign_loci(pos[pos$ID %in% ids, , drop = FALSE])
     })
 
     ########
@@ -595,12 +956,21 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       hc_genes <- NULL
       if (input$conf_only_mol) {
         res_group <- paste0(all_func_res$Method, '\n', all_func_res$Type)
-        res_group[res_group == 'SNP\nFine-mapping\n'] <- 'SuSiE'
-        res_group[res_group == 'MAGMA\n']             <- 'MAGMA'
-        res_group[res_group == 'Nearest\nGene\n']     <- 'Nearest\nGene'
+        res_group[res_group == 'MAGMA\n']         <- 'MAGMA'
+        res_group[res_group == 'Nearest\nGene\n'] <- 'Nearest\nGene'
+        res_group <- sub('\n$', '', res_group)   # keep the SuSiE/CALDERA L label
+        # A CALDERA gene is high-confidence when its causal probability exceeds
+        # the threshold (default 0.5); SuSiE genes by being in a credible set;
+        # other methods by FDR-significance + colocalisation. The selected HC
+        # groups gate each (carrying the L distinction for SuSiE/CALDERA).
+        thr <- input$caldera_hc_thresh %||% 0.5
+        caldera_hc <- if ("Prio" %in% names(all_func_res))
+            grepl('^CALDERA', all_func_res$Method) & !is.na(all_func_res$Prio) &
+              all_func_res$Prio > thr
+          else rep(FALSE, nrow(all_func_res))
+        susie_hc <- grepl('^SuSiE', all_func_res$Panel)
         hc_genes <- all_func_res$ID[which(
-          ((all_func_res$Sig == T & all_func_res$Coloc == T) |
-            all_func_res$Panel == "SuSie (L=1)") &
+          (((all_func_res$Sig == T & all_func_res$Coloc == T) | susie_hc) | caldera_hc) &
           res_group %in% input$selected_group_hc_mol)]
       }
 
@@ -642,6 +1012,32 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         }
       }
 
+      # When more high-confidence genes remain than can fit under the plot-size
+      # cap, auto-restrict to the top X by strength of evidence (rather than the
+      # old "plot too large" no-plot). X is the gene count whose plot height
+      # lands just under the cap; the note rendered in message_too_large_mol
+      # tells the user it was restricted and how to narrow further.
+      real <- all_func_res$ID != 'Placeholder' & !is.na(all_func_res$ID)
+      genes <- unique(all_func_res$ID[real])
+      max_genes <- .mol_max_genes(all_func_res,
+                                  font_size = input$plot_font_size %||% 14,
+                                  locus_mode = identical(input$mol_layout, "locus"))
+      if (length(genes) > max_genes) {
+        d <- data.table::as.data.table(all_func_res[real, , drop = FALSE])
+        has_prio <- "Prio" %in% names(d)
+        scores <- d[, .(
+          coloc = as.integer(any(Sig %in% TRUE & Coloc %in% TRUE)),
+          sig   = as.integer(any(Sig %in% TRUE)),
+          absZ  = max(c(0, abs(suppressWarnings(as.numeric(Z)))), na.rm = TRUE),
+          prio  = if (has_prio) max(c(0, suppressWarnings(as.numeric(Prio))), na.rm = TRUE) else 0
+        ), by = ID]
+        data.table::setorder(scores, -coloc, -sig, -absZ, -prio)
+        keep <- scores$ID[seq_len(max_genes)]
+        all_func_res <- all_func_res[all_func_res$ID %in% c(keep, 'Placeholder'), ]
+        attr(all_func_res, "mol_restricted") <- list(shown = length(keep),
+                                                      total = length(genes))
+      }
+
       return(all_func_res)
     }) %>% debounce(1000)
 
@@ -663,7 +1059,7 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       dims <- calc_plot_dims(all_func_res, y_col = "ID", x_col = "Panel", facet_col = "Group",
                              facet_order = get_group_order(),
                              font_size = input$plot_font_size %||% 14,
-                             min_height = 200, min_panel_h_pt = 120)
+                             min_height = 200, min_panel_h_pt = 120, legend = "top")
 
       # Locus mode adds a right-hand Locus strip plus panel spacing between
       # locus bands (4pt gaps).
@@ -694,7 +1090,8 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         theme_fn = mol_theme_fn(input$plot_theme),
         title = input$plot_title %||% "",
         panel_h_pt = plot_dim_mol()[['panel_h_pt']],
-        left_pad_pt = plot_dim_mol()[['left_pad_pt']]
+        left_pad_pt = plot_dim_mol()[['left_pad_pt']],
+        caldera_hc_thresh = input$caldera_hc_thresh %||% 0.5
       )
       if (!is.null(gt)) grid::grid.draw(gt)
     })
@@ -710,10 +1107,12 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       if (plot_dim_mol()[['height']] < 10000 && nrow(filtered) > 0 && has_real_genes) {
         legend_items <- list(
           "Rows / columns" = "Each row is a gene; each column is an expression or protein reference panel, grouped by method (shown in the facet headers).",
-          "Colour" = "Association Z-score: blue = the molecular feature is lower with the trait-increasing allele, red = higher, white is approximately no association.",
+          "TWAS/PWAS Z-score (blue→red)" = "Directional association Z for TWAS / PWAS / SMR: blue = the molecular feature is lower with the trait-increasing allele, red = higher, white is approximately no association.",
+          "MAGMA Z score (white→green)" = "MAGMA's gene-based test is non-directional, so it has its own magnitude scale: white ≈ no association, green = stronger. The sign of MAGMA's Z is not a direction of effect.",
           "Black outline" = "The association is FDR-significant in that panel and method.",
           "Black square" = "FDR-significant AND supported by colocalisation.",
-          "Green" = "Gene highlighted by SuSiE fine-mapping or as the nearest gene to a lead variant."
+          "Black dot" = "Gene highlighted by SuSiE fine-mapping or as the nearest gene to a lead variant.",
+          "CALDERA (purple)" = "Effector-gene prioritiser, not an association test (no Z-score): each gene is a purple circle shaded by its maximum CALDERA causal probability. A solid black circle behind it marks the top-ranked gene in the credible set; a solid black square behind it marks genes whose probability exceeds the high-confidence threshold (set under Filter data) — the same convention as FDR-significant / colocalised genes. L=1 and L=10 CALDERA (and SuSiE) are separate columns, added/removed via 'Include results from these methods' (L=1 by default). See the Effector genes sub-tab for the full per-locus figures."
         )
         if (identical(input$mol_layout, "locus")) {
           legend_items <- c(list(
@@ -730,12 +1129,18 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     })
 
     output$message_too_large_mol <- renderUI({
-      if (plot_dim_mol()[['height']] > 10000) {
-        HTML(sprintf(
-          "<div style='color: red;'>%s</div>",
-          "Plot is too large. Restrict to high-confidence genes or specify a list of genes."
-        ))
-      }
+      r <- attr(mol_assoc_summary_data_filtered(), "mol_restricted")
+      if (is.null(r)) return(NULL)
+      HTML(sprintf(
+        paste0("<div style='color:#8a6d00; background:#fff8e1; border:1px solid #ffe082; ",
+               "padding:8px 12px; border-radius:4px; margin:10px 0;'>",
+               "Showing the top <b>%d</b> of %d genes by strength of evidence ",
+               "(colocalised &amp; significant first, then significant, then association ",
+               "strength). Narrow the selection criteria — restrict to high-confidence genes, ",
+               "raise the CALDERA threshold, or enter a specific gene list — to explore the rest.",
+               "</div>"),
+        r$shown, r$total
+      ))
     })
 
     output$message_no_positions_mol <- renderUI({
@@ -776,13 +1181,30 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     # User overrides get replaced whenever the on-screen dims change.
     ########
 
+    # Sync on-screen dims -> width/height, converting into the current
+    # unit. Dims from plot_dim_mol() are in pt (72 pt = 1 in); convert to
+    # in and then to the picked unit.
     observeEvent(plot_dim_mol(), {
       dims <- plot_dim_mol()
-      if (dims$width > 100 && dims$height < 10000) {
-        updateNumericInput(session, "dl_width",  value = round(dims$width  / 72, 1))
-        updateNumericInput(session, "dl_height", value = round(dims$height / 72, 1))
-      }
+      if (!is.list(dims) || is.null(dims$width) || is.null(dims$height)) return()
+      if (!(dims$width > 100 && dims$height < 10000)) return()
+      u   <- input$dl_units %||% "in"
+      dpi <- input$dl_dpi   %||% 300
+      w   <- .convert_dim(dims$width  / 72, "in", u, dpi = dpi)
+      h   <- .convert_dim(dims$height / 72, "in", u, dpi = dpi)
+      rd  <- if (identical(u, "px")) 0 else 1
+      if (is.finite(w)) updateNumericInput(session, "dl_width",  value = round(w, rd))
+      if (is.finite(h)) updateNumericInput(session, "dl_height", value = round(h, rd))
     })
+
+    dl_units_prev <- reactiveVal("in")
+    dl_units_auto_convert(input, session,
+                           units_id = "dl_units",
+                           width_id = "dl_width",
+                           height_id = "dl_height",
+                           prev_val = dl_units_prev,
+                           dpi_id   = "dl_dpi",
+                           default_dpi = 300)
 
     output$download_plot <- downloadHandler(
       filename = function() {
@@ -808,17 +1230,15 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
           theme_fn = mol_theme_fn(input$plot_theme),
           title = input$plot_title %||% "",
           panel_h_pt = plot_dim_mol()[['panel_h_pt']],
-          left_pad_pt = plot_dim_mol()[['left_pad_pt']]
+          left_pad_pt = plot_dim_mol()[['left_pad_pt']],
+          caldera_hc_thresh = input$caldera_hc_thresh %||% 0.5
         )
-        w <- input$dl_width  %||% 12
-        h <- input$dl_height %||% 8
-        fmt <- input$dl_format %||% "png"
-        switch(fmt,
-          png = grDevices::png(file, width = w, height = h, units = "in",
-                               res = input$dl_dpi %||% 300),
-          pdf = grDevices::pdf(file, width = w, height = h),
-          svg = grDevices::svg(file, width = w, height = h)
-        )
+        open_plot_device(file,
+          fmt   = input$dl_format %||% "png",
+          w     = input$dl_width  %||% 12,
+          h     = input$dl_height %||% 8,
+          units = input$dl_units  %||% "in",
+          dpi   = input$dl_dpi    %||% 300)
         if (!is.null(gt)) grid::grid.draw(gt)
         grDevices::dev.off()
       }

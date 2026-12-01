@@ -1,48 +1,34 @@
 ---
-title: GenoDisc - Homepage
-output: 
+title: "GenoDisc Pipeline – Documentation"
+output:
   html_document:
     theme: cosmo
-    css: 
+    css:
       styles/styles.css
     includes:
       in_header: header.html
       after_body: footer.html
 ---
 
-<style>
-h1.title {
-  display: none;
-}
-</style>
+<p class="docs-lead">GenoDisc is an open-source Snakemake pipeline for post-GWAS functional genomics. Starting from GWAS summary statistics, it runs a standardised battery of analyses — fine-mapping, gene-level and transcriptome/proteome-wide association, heritability, and drug-target enrichment — to prioritise the genes, mechanisms, and candidate drugs behind an association signal.</p>
 
-<div style="text-align: center;">
-<img src="Images/logo/homepage.png" style="max-width: 1000px; width: 100%; height: auto; flex: 0 0 auto;"/>
+<div class="row card-row">
+<div class="col-sm-6">
+<div class="card">
+<h2>Web platform</h2>
+<p>Upload summary statistics in your browser. Analyses run on King's College London servers and results open in an interactive viewer. No installation needed.</p>
+<a href="https://genodisc.er.kcl.ac.uk" class="button" target="_blank" rel="noopener noreferrer">Open the web platform ↗</a>
+</div>
+</div>
+<div class="col-sm-6">
+<div class="card">
+<h2>Run the pipeline yourself</h2>
+<p>Install the open-source Snakemake pipeline on your own machine or HPC. Choose this if your data can't leave your environment, or you need custom references, configuration or batch runs.</p>
+<a href="pipeline_guide.html" class="button">Read the pipeline docs</a>
+</div>
+</div>
 </div>
 
 <br/>
 
-# What is GenoDisc?
-
-GenoDisc is a research programme based at King’s College London that focuses on key issues relating to the clinical utility of polygenic scores, investigating polygenic scoring research questions, and developing tools that implement current best practises.
-
-<br/>
-
-# The Pipeline
-
-We have implemented a range of post-GWAS analyses into our GenoPred pipeline - An easy-to-use and robust software pipeline.
-
-<a href="pipeline_guide.html" class="button">Learn More</a>
-
-<br/>
-
-# The Hosted Service
-
-Don't want to install anything? Submit your GWAS via the hosted web service — the pipeline runs on our King's College London servers and results appear in an interactive viewer, without any local software installation.
-
-<a href="https://genodisc.er.kcl.ac.uk/" class="button">Go to hosted service ↗</a>
-
-<br/>
-
 Please contact Oliver Pain (oliver.pain@kcl.ac.uk) for any questions or comments.
-

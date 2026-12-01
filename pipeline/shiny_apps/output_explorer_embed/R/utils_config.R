@@ -11,8 +11,13 @@ parse_config_flags <- function(config) {
   }
 
   clump <- flag(config, "clump")
-  cojo <- flag(config, "cojo")
+  # COJO: either engine (GCTA 'cojo' or Manc 'manc_cojo') populates the same packaged
+  # snp_assoc$cojo object, so treat either as "COJO ran" for showing the COJO surface.
+  cojo <- flag(config, "cojo") || flag(config, "manc_cojo")
   finemap <- flag(config, "finemap")
+  sbayesrc <- flag(config, "sbayesrc")
+  sbayesrc_r <- flag(config, "sbayesrc_r")
+  sumher <- flag(config, "sumher")
   ldsc <- flag(config, "ldsc")
 
   # Bivariate LDSC: enabled if gencor_gwas_list is set (not NA / empty)
@@ -20,11 +25,21 @@ parse_config_flags <- function(config) {
   ldsc_gencor <- length(gencor_line) > 0 &&
                  !gencor_line[1] %in% c('gencor_gwas_list: NA', 'gencor_gwas_list: ')
 
+  # Within-primary-list bivariate LDSC: T/F flag.
+  gencor_within <- flag(config, "gencor_within_gwas_list")
+
   magma_gene <- flag(config, "magma_gene")
+
+  # Effector-gene prioritisation + credible-set coding annotation.
+  pops <- flag(config, "pops")
+  caldera <- flag(config, "caldera")
+  credset_coding_annot <- flag(config, "credset_coding_annot")
 
   twas_panel_psychencode <- flag(config, "twas_panel_psychencode")
   twas_panel_fusion <- flag(config, "twas_panel_fusion")
-  twas <- any(twas_panel_psychencode, twas_panel_fusion)
+  twas_panel_fetal_brain <- flag(config, "twas_panel_fetal_brain")
+  twas_panel_herv <- flag(config, "twas_panel_herv")
+  twas <- any(twas_panel_psychencode, twas_panel_fusion, twas_panel_fetal_brain, twas_panel_herv)
   twas_conditional <- flag(config, "twas_conditional") & twas == TRUE
 
   smr_expression_panel_psychencode <- flag(config, "smr_expression_panel_psychencode")
@@ -48,6 +63,11 @@ parse_config_flags <- function(config) {
   twas_gsea_drugtargetor <- flag(config, "twas_gsea_drugtargetor")
   twas_gsea_drugtargetor_nondirectional <- flag(config, "twas_gsea_drugtargetor_nondirectional")
   twas_gsea_cmap <- flag(config, "twas_gsea_cmap")
+
+  # Pathway (MSigDB .gmt) enrichment via MAGMA + non-directional TWAS-GSEA.
+  magma_pathway    <- flag(config, "magma_pathway")
+  twas_gsea_pathway <- flag(config, "twas_gsea_pathway")
+  pathway <- any(magma_pathway, twas_gsea_pathway)
 
   tissue_magma <- flag(config, "tissue_magma")
 
@@ -97,11 +117,17 @@ parse_config_flags <- function(config) {
     clump = clump,
     cojo = cojo,
     finemap = finemap,
+    sbayesrc = sbayesrc,
+    sbayesrc_r = sbayesrc_r,
+    sumher = sumher,
     ldsc = ldsc,
     ldsc_gencor = ldsc_gencor,
+    gencor_within = gencor_within,
     magma_gene = magma_gene,
     twas_panel_psychencode = twas_panel_psychencode,
     twas_panel_fusion = twas_panel_fusion,
+    twas_panel_fetal_brain = twas_panel_fetal_brain,
+    twas_panel_herv = twas_panel_herv,
     twas = twas,
     twas_conditional = twas_conditional,
     smr_expression_panel_psychencode = smr_expression_panel_psychencode,
@@ -122,6 +148,9 @@ parse_config_flags <- function(config) {
     twas_gsea_drugtargetor = twas_gsea_drugtargetor,
     twas_gsea_drugtargetor_nondirectional = twas_gsea_drugtargetor_nondirectional,
     twas_gsea_cmap = twas_gsea_cmap,
+    magma_pathway = magma_pathway,
+    twas_gsea_pathway = twas_gsea_pathway,
+    pathway = pathway,
     tissue_magma = tissue_magma,
     mol_assoc = mol_assoc,
     metabrain = metabrain,
@@ -129,6 +158,10 @@ parse_config_flags <- function(config) {
     expression = expression,
     psychencode = psychencode,
     protein = protein,
-    drug = drug
+    drug = drug,
+    pops = pops,
+    caldera = caldera,
+    credset_coding_annot = credset_coding_annot,
+    effector = any(pops, caldera, credset_coding_annot)
   )
 }

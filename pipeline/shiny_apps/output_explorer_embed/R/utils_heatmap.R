@@ -11,6 +11,10 @@ make_group_labels <- function(method, type) {
   res_group[res_group == 'SNP\nFine-mapping\n'] <- 'SuSiE'
   res_group[res_group == 'MAGMA\n'] <- 'MAGMA'
   res_group[res_group == 'Nearest\nGene\n'] <- 'Nearest\nGene'
+  # SuSiE (L=1)/(L=10) and CALDERA (L=1)/(L=10) are separate methods but share
+  # one facet each, distinguished by their x-axis panel label.
+  res_group[grepl('^SuSiE', res_group)] <- 'SuSiE'
+  res_group[grepl('^CALDERA', res_group)] <- 'CALDERA'
   res_group
 }
 
@@ -65,8 +69,17 @@ facet_target_width_pt <- function(group_label, panel_names, font_size = 14) {
 #'   `plot.margin(l = ...)` needed to absorb tick-label overflow.
 calc_plot_dims <- function(df, y_col = "ID", x_col = "Panel", facet_col = "Method",
                            facet_order = NULL, font_size = 14, min_height = 0,
-                           min_panel_h_pt = 0) {
-  if (nrow(df) == 0) {
+                           min_panel_h_pt = 0, legend = c("right", "top")) {
+  legend <- match.arg(legend)
+  # Non-data.frame input can arrive when an upstream
+  # *_summary_data_filtered() returns NULL after a bundle swap (e.g.
+  # loading a bundle with no enrichment data after one that had some) —
+  # callers then mutate the NULL into a bare list via `$Name[...] <- ...`
+  # assignment, which has NULL nrow. `if (NULL == 0)` produces
+  # logical(0), and `FALSE || logical(0)` propagates to NA, crashing the
+  # session with "missing value where TRUE/FALSE needed". Guarding on
+  # `is.data.frame(df)` short-circuits the whole class of failures.
+  if (!is.data.frame(df) || nrow(df) == 0) {
     return(list(height = 100, width = 100, left_pad_pt = 0, panel_h_pt = 0))
   }
 
@@ -84,6 +97,9 @@ calc_plot_dims <- function(df, y_col = "ID", x_col = "Panel", facet_col = "Metho
   # without squeezing the panel.
   plot_height <- (max(nchar(df[[x_col]]), na.rm = TRUE) * 3 * fs_ratio) +
                  panel_h_pt + 100 + 30
+  # Horizontal colourbar legends sit above the plot, so reserve a legend-row
+  # band (title + bar + tick labels, which may wrap to two rows on narrow plots).
+  if (identical(legend, "top")) plot_height <- plot_height + 110 * fs_ratio
   plot_height <- max(plot_height, min_height)
 
   # Facet order (left→right)
@@ -114,11 +130,43 @@ calc_plot_dims <- function(df, y_col = "ID", x_col = "Panel", facet_col = "Metho
     }
   }
 
-  # Right-side allowance for Z-score legend + panel spacing + margins.
-  plot_width <- y_label_width + total_facet_width + 150 + left_pad_pt
+  # Right-side allowance: 150pt for a vertical right-hand legend, or just a small
+  # margin when the legend is on top.
+  right_margin <- if (identical(legend, "top")) 40 else 150
+  plot_width <- y_label_width + total_facet_width + right_margin + left_pad_pt
+  # The three horizontal colourbars (TWAS/PWAS, MAGMA, CALDERA) sit in a row
+  # above the plot, so the plot must be at least wide enough to hold them or the
+  # rightmost legend clips. Floor the width at the legend-row width.
+  if (identical(legend, "top")) plot_width <- max(plot_width, 620 * fs_ratio)
 
   list(height = plot_height, width = plot_width, left_pad_pt = left_pad_pt,
        panel_h_pt = panel_h_pt)
+}
+
+#' Maximum gene rows that keep a molecular-association heatmap under the size cap
+#'
+#' Inverts the height formula in calc_plot_dims(): fixed overhead (x-label band,
+#' padding, top colourbar legend) plus one 20pt panel row per gene (and the single
+#' shared Placeholder row), with a worst-case 4pt per-row locus gap in locus mode.
+#' Returns the number of REAL genes (Placeholder excluded) to show: the smaller of
+#' a hard gene cap (`max_genes`, default 100, to keep the heatmap legible) and the
+#' count whose plot height lands just under `cap`, so the heatmap is auto-restricted
+#' to its top genes rather than refusing to draw. Always >= 1.
+#'
+#' @param df Filtered summary data frame (needs the x-axis `Panel` column).
+#' @param font_size Point size the plot will use.
+#' @param locus_mode TRUE when the by-locus layout (adds inter-locus gaps) is on.
+#' @param cap Height ceiling in pt (default 9800, just under the 10000 no-draw cap).
+#' @param max_genes Hard upper bound on genes shown (default 100).
+.mol_max_genes <- function(df, font_size = 14, locus_mode = FALSE, cap = 9800,
+                           max_genes = 100L) {
+  fs_ratio <- (font_size %||% 14) / 14
+  xlab_n <- suppressWarnings(max(nchar(as.character(df$Panel)), na.rm = TRUE))
+  if (!is.finite(xlab_n)) xlab_n <- 10
+  overhead <- xlab_n * 3 * fs_ratio + 130 + 110 * fs_ratio
+  per_row  <- 20 * fs_ratio + if (isTRUE(locus_mode)) 4 else 0
+  max_rows <- floor((cap - overhead) / per_row)
+  min(max(max_rows - 1L, 1L), max_genes)   # -1 for the single Placeholder row
 }
 
 #' Reserve legend space by pinning the panel row height and letting the
@@ -159,7 +207,8 @@ reserve_legend_space <- function(gt, panel_h_pt) {
 #' @return Character vector of group names in standard order
 get_group_order <- function() {
   c('SuSiE', 'FUSION\nExpr.', 'FUSION\nSplice', 'SMR\nExpr.',
-    'FUSION\nProtein', 'SMR\nProtein', 'MAGMA', 'Nearest\nGene')
+    'FUSION\nProtein', 'SMR\nProtein', 'MAGMA', 'Nearest\nGene',
+    'CALDERA')
 }
 
 #' Group features into genomic loci by a fixed base-pair window

@@ -13,7 +13,7 @@
 
 <title>GenoDisc Pipeline - Technical Details</title>
 
-<script src="site_libs/header-attrs-2.26/header-attrs.js"></script>
+<script src="site_libs/header-attrs-2.32/header-attrs.js"></script>
 <script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link href="site_libs/bootstrap-3.3.5/css/cosmo.min.css" rel="stylesheet" />
@@ -35,43 +35,85 @@
 <script src="site_libs/navigation-1.1/tabsets.js"></script>
 <link href="site_libs/highlightjs-9.12.0/default.css" rel="stylesheet" />
 <script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
-<link href="site_libs/font-awesome-6.4.2/css/all.min.css" rel="stylesheet" />
-<link href="site_libs/font-awesome-6.4.2/css/v4-shims.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+<meta name="description" content="Documentation for the open-source Snakemake pipeline behind GenoDisc, KCL's post-GWAS analysis platform.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GenoDisc Pipeline Documentation">
+<meta property="og:title" content="GenoDisc Pipeline Documentation">
+<meta property="og:description" content="Documentation for the open-source Snakemake pipeline behind GenoDisc, KCL's post-GWAS analysis platform.">
+<meta property="og:url" content="https://opain.github.io/GenoDisc/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="GenoDisc Pipeline Documentation">
+<meta name="twitter:description" content="Documentation for the open-source Snakemake pipeline behind GenoDisc, KCL's post-GWAS analysis platform.">
+
 <link rel="shortcut icon" href="Images/logo/favicon.ico">
 
-<link rel="stylesheet" href="styles/night-mode.css" id="nightModeStylesheet">
+<!-- Match the web app's typography (Montserrat / Inter Tight / JetBrains Mono). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
+<!-- Theme: dark is the default; light is opt-in via <html data-theme="light">.
+     Same mechanism and localStorage key ('genodisc_theme') as the web app, so the
+     light/dark behaviour matches. Applied before first paint to avoid a flash. -->
 <script>
-function toggleNightMode() {
-    var stylesheet = document.getElementById('nightModeStylesheet');
-    if (stylesheet.disabled) {
-        stylesheet.disabled = false;
-    } else {
-        stylesheet.disabled = true;
-    }
-}
+  (function () {
+    try {
+      if (localStorage.getItem('genodisc_theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    } catch (e) { /* storage blocked - stay on default dark */ }
+  })();
 </script>
 
-<label class="switch">
-  <input type="checkbox" id="toggleNightMode" checked>
-  <span class="slider round"></span>
-</label>
-
 <script>
-document.getElementById('toggleNightMode').addEventListener('change', function() {
-    var stylesheet = document.getElementById('nightModeStylesheet');
-    if (this.checked) {
-        stylesheet.disabled = false;
+  // Icon theme toggle (sun in dark mode -> switch to light, moon in light mode),
+  // matching the web app. Created in JS and appended to <body> so it renders
+  // reliably regardless of this include living in <head>.
+  document.addEventListener('DOMContentLoaded', function () {
+    var KEY = 'genodisc_theme';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-toggle';
+    btn.title = 'Toggle light / dark theme';
+    btn.setAttribute('aria-label', 'Toggle light or dark theme');
+    btn.innerHTML =
+      '<svg class="ic-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' +
+      '<svg class="ic-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+    // Place the toggle in the navbar's right list (fall back to <body>).
+    var ul = document.querySelector('#navbar .navbar-right') || document.querySelector('.navbar-nav.navbar-right');
+    if (ul) {
+      var li = document.createElement('li');
+      li.className = 'nav-ctl';
+      li.appendChild(btn);
+      // Sit just left of the "Web platform" CTA (search box, injected separately,
+      // stays left of the toggle).
+      var cta = ul.querySelector('a[href*="genodisc.er.kcl.ac.uk"]');
+      if (cta) { cta.target = '_blank'; cta.rel = 'noopener noreferrer'; }   // open the platform in a new tab
+      ul.insertBefore(li, cta ? cta.parentNode : ul.firstChild);
     } else {
-        stylesheet.disabled = true;
+      document.body.appendChild(btn);
     }
-});
+    btn.addEventListener('click', function () {
+      var light = document.documentElement.getAttribute('data-theme') === 'light';
+      if (light) {
+        document.documentElement.removeAttribute('data-theme');
+        try { localStorage.setItem(KEY, 'dark'); } catch (e) {}
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+        try { localStorage.setItem(KEY, 'light'); } catch (e) {}
+      }
+    });
+  });
 </script>
+
+<!-- Lightweight client-side search over section headings across the docs pages. -->
+<script src="js/docs-search.js" defer></script>
 
 <!-- Cloudflare Web Analytics (cookieless, no personal data - no consent required).
      Same token as the hosted service (genodisc.er.kcl.ac.uk) so both surfaces
-     roll up into one dashboard. Replaces the previous Google Analytics setup
-     and its Osano cookie-consent banner. -->
+     roll up into one dashboard. -->
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "7709e512a3d5400a96a68c4893306f2c"}'></script>
 <!-- End Cloudflare Web Analytics -->
 
@@ -354,32 +396,23 @@ div.tocify {
         <span class="icon-bar"></span>
         <span class="icon-bar"></span>
       </button>
-      <a class="navbar-brand" href="index.html"><img class="logo-img" src="Images/logo/Horizontal_white.png" style="height: 42px;" /></a>
+      <a class="navbar-brand" href="index.html"><img class="brand-mark" src="Images/logo/genodisc_mark.png" alt="GenoDisc" /><span class="brand-word">GenoDisc</span></a>
     </div>
     <div id="navbar" class="navbar-collapse collapse">
       <ul class="nav navbar-nav">
         <li>
   <a href="index.html">Home</a>
 </li>
-<li class="dropdown">
-  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-    Pipeline
-     
-    <span class="caret"></span>
-  </a>
-  <ul class="dropdown-menu" role="menu">
-    <li>
-      <a href="pipeline_guide.html">User Guide</a>
-    </li>
-    <li>
-      <a href="pipeline_technical.html">Technical Details</a>
-    </li>
-  </ul>
+<li>
+  <a href="pipeline_guide.html">User Guide</a>
+</li>
+<li>
+  <a href="pipeline_technical.html">Technical Details</a>
 </li>
       </ul>
       <ul class="nav navbar-nav navbar-right">
         <li>
-  <a href="https://genodisc.er.kcl.ac.uk/">Hosted service ↗</a>
+  <a href="https://genodisc.er.kcl.ac.uk/">Web platform ↗</a>
 </li>
 <li>
   <a href="https://github.com/opain/GenoDisc">
@@ -411,9 +444,9 @@ the <a href="pipeline_guide.html">User Guide</a>.</p>
 <p>The pipeline relies on the following tools:</p>
 <table>
 <colgroup>
-<col width="12%" />
-<col width="60%" />
-<col width="26%" />
+<col width="11%" />
+<col width="72%" />
+<col width="15%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -439,23 +472,86 @@ href="https://doi.org/10.1038/ng.3211">Bulik-Sullivan et
 al. 2015</a></td>
 </tr>
 <tr class="odd">
+<td align="left">GCTB (SBayesRC)</td>
+<td align="left">SNP-based heritability and polygenicity (Bayesian,
+annotation-informed)</td>
+<td align="left"><a
+href="https://doi.org/10.1038/s41588-024-01704-y">Zheng et
+al. 2024</a></td>
+</tr>
+<tr class="even">
+<td align="left">SBayesRC (R package)</td>
+<td align="left">SNP-based heritability and polygenicity (SBayesRC
+R-package engine; faster alternative to GCTB)</td>
+<td align="left"><a
+href="https://doi.org/10.1038/s41588-024-01704-y">Zheng et
+al. 2024</a></td>
+</tr>
+<tr class="odd">
+<td align="left">LDAK (SumHer)</td>
+<td align="left">SNP-based heritability under the BLD-LDAK model</td>
+<td align="left"><a
+href="https://doi.org/10.1038/s41588-018-0279-5">Speed &amp; Balding
+2019</a></td>
+</tr>
+<tr class="even">
 <td align="left">PLINK 1.9</td>
 <td align="left">LD clumping and general variant-level operations</td>
 <td align="left"><a
 href="https://doi.org/10.1186/s13742-015-0047-8">Chang et
 al. 2015</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">GCTA-COJO</td>
 <td align="left">Conditional and joint association analysis</td>
 <td align="left"><a href="https://doi.org/10.1038/ng.2213">Yang et
 al. 2012</a></td>
+</tr>
+<tr class="even">
+<td align="left">Manc-COJO (v1.1.0)</td>
+<td align="left">Conditional and joint association analysis (fast
+re-implementation of GCTA-COJO single-ancestry selection; the COJO
+method used)</td>
+<td align="left"><a
+href="https://doi.org/10.1038/s41588-026-02799-1">Wang et
+al. 2026</a></td>
 </tr>
 <tr class="odd">
 <td align="left">SuSiE</td>
 <td align="left">Fine-mapping via Sum of Single Effects model</td>
 <td align="left"><a href="https://doi.org/10.1111/rssb.12388">Wang et
 al. 2020</a></td>
+</tr>
+<tr class="even">
+<td align="left">AlphaMissense</td>
+<td align="left">Missense pathogenicity prediction for credible-set
+variants</td>
+<td align="left"><a href="https://doi.org/10.1126/science.adg7492">Cheng
+et al. 2023</a></td>
+</tr>
+<tr class="odd">
+<td align="left">BCFtools/csq</td>
+<td align="left">Haplotype-aware variant consequence annotation for
+credible-set variants</td>
+<td align="left"><a
+href="https://doi.org/10.1093/bioinformatics/btx100">Danecek &amp;
+McCarthy 2017</a></td>
+</tr>
+<tr class="even">
+<td align="left">PoPS</td>
+<td align="left">Polygenic Priority Score for effector-gene
+prioritisation</td>
+<td align="left"><a
+href="https://doi.org/10.1038/s41588-023-01443-6">Weeks et
+al. 2023</a></td>
+</tr>
+<tr class="odd">
+<td align="left">CALDERA</td>
+<td align="left">Effector-gene identification from fine-mapped credible
+sets</td>
+<td align="left"><a
+href="https://doi.org/10.1371/journal.pgen.1012079">Schipper et
+al. 2026</a></td>
 </tr>
 <tr class="even">
 <td align="left">MAGMA</td>
@@ -480,14 +576,14 @@ al. 2016</a></td>
 <td align="left">TWAS-GSEA</td>
 <td align="left">Gene set enrichment of TWAS results</td>
 <td align="left"><a
-href="https://doi.org/10.1101/2023.07.24.23293084">Pain et
-al. 2023</a></td>
+href="https://doi.org/10.1016/j.biopsych.2019.04.034">Pain et
+al. 2019</a></td>
 </tr>
 <tr class="even">
 <td align="left">DrugTargetor</td>
 <td align="left">Drug-gene interaction database for enrichment</td>
 <td align="left"><a
-href="https://doi.org/10.1093/bioinformatics/bty742">Gaspar et
+href="https://doi.org/10.1093/bioinformatics/bty982">Gaspar et
 al. 2019</a></td>
 </tr>
 <tr class="odd">
@@ -503,27 +599,44 @@ Browser</a></td>
 </div>
 <div id="workflow-overview" class="section level1">
 <h1>Workflow overview</h1>
-<p>The pipeline is implemented as a Snakemake workflow composed of eight
-rule modules:</p>
-<ol style="list-style-type: decimal">
+<p>The pipeline is implemented as a Snakemake workflow. Its rules are
+organised into the following modules (in <code>rules/</code>):</p>
+<ul>
 <li><strong><code>dependencies.smk</code></strong> - Downloads and
-prepares reference data (1000 Genomes, gene annotations, LD scores, TWAS
-weights, drug-gene databases)</li>
+prepares reference data (1000 Genomes, gene annotations, LD scores,
+TWAS/PWAS weights, drug-gene databases, PoPS features, etc.)</li>
 <li><strong><code>sumstat_qc.smk</code></strong> - Cleans, harmonises,
-and quality-controls GWAS summary statistics</li>
-<li><strong><code>finemapping.smk</code></strong> - Performs
-fine-mapping of GWAS loci</li>
-<li><strong><code>magma.smk</code></strong> - Runs gene-level and gene
-set association analyses</li>
-<li><strong><code>twas_pwas.smk</code></strong> - Performs
-transcriptome- and proteome-wide association analyses</li>
-<li><strong><code>smr.smk</code></strong> - Runs summary-data-based
-Mendelian randomisation</li>
-<li><strong><code>gcsc.smk</code></strong> - Performs gene
-co-regulation-based drug scoring</li>
+and quality-controls GWAS summary statistics; also runs LDSC
+(heritability and genetic correlation), LD clumping, and COJO (GCTA-COJO
+and Manc-COJO)</li>
+<li><strong><code>sbayesrc.smk</code></strong> /
+<strong><code>sbayesrc_r.smk</code></strong> - SNP-based heritability
+and polygenicity via GCTB SBayesRC (binary and R-package engines)</li>
+<li><strong><code>sumher.smk</code></strong> - SNP-based heritability
+via LDAK SumHer</li>
+<li><strong><code>finemapping.smk</code></strong> - Fine-mapping of GWAS
+loci (SuSiE)</li>
+<li><strong><code>credset_coding.smk</code></strong> - Coding-variant
+annotation of fine-mapped credible sets (AlphaMissense +
+bcftools/csq)</li>
+<li><strong><code>magma.smk</code></strong> - Gene-level and gene-set
+association analyses, tissue enrichment, and MAGMA DrugTargetor
+enrichment</li>
+<li><strong><code>magma_interaction.smk</code></strong> - MAGMA gene-set
+x tissue interaction analysis</li>
+<li><strong><code>pops.smk</code></strong> /
+<strong><code>caldera.smk</code></strong> - Effector-gene prioritisation
+(Polygenic Priority Score and CALDERA)</li>
+<li><strong><code>twas_pwas.smk</code></strong> - Transcriptome- and
+proteome-wide association analyses (FUSION), plus TWAS-GSEA
+drug/pathway/CMAP enrichment</li>
+<li><strong><code>smr.smk</code></strong> - Summary-data-based Mendelian
+randomisation</li>
+<li><strong><code>gcsc.smk</code></strong> - Gene co-regulation-based
+drug scoring</li>
 <li><strong><code>report.smk</code></strong> - Packages all results into
-a single <code>.rds</code> object</li>
-</ol>
+the bundle consumed by the Shiny viewer</li>
+</ul>
 <p>Reference data and tool dependencies are downloaded automatically on
 the first pipeline run.</p>
 <hr />
@@ -566,6 +679,22 @@ to BETA and SE where possible.</p></li>
 (<code>.cleaned.munged.sumstats.gz</code>) is written alongside them,
 containing <code>CHR SNP BP A1 A2 Z N</code> with
 <code>Z = BETA/SE</code>, as required by LDSC and FUSION.</p>
+<p>To make quality control transparent — in particular, which
+associations were dropped before downstream analysis — the cleaner also
+writes two additive sidecar files (the cleaned sumstats themselves are
+unchanged):</p>
+<ul>
+<li><code>{gwas}.cleaned.removed.gz</code> — the QC-removed variants,
+with their original (user-build) <code>SNP</code>, <code>CHR</code>,
+<code>BP</code>, <code>P</code> and the removal reason. To keep the file
+small it is limited to variants with <code>P</code> below
+<code>removed_p_thresh</code> (config default <code>1e-5</code>).</li>
+<li><code>{gwas}.cleaned.manhattan_raw.rds</code> — a thinned Manhattan
+dataset built from the <strong>raw input</strong> (before reference
+harmonisation), with a <code>removed</code> flag and reason per variant,
+so the web app can plot where removed variants sit relative to those
+carried through.</li>
+</ul>
 <details>
 <summary>
 <strong>Recognised column name variants</strong>
@@ -616,7 +745,123 @@ confounding or population stratification in the GWAS</li>
 Genomes reference panel. LDSC is run on the Z-score formatted summary
 statistics written by <code>sumstat_cleaner.R</code> alongside the
 cleaned sumstats (<code>.cleaned.munged.sumstats.gz</code>).</p>
+<p>For LDSC compatibility, the cleaner writes a HapMap3-restricted
+<code>.cleaned.munged.mergealleles.sumstats.gz</code> copy (columns
+<code>CHR SNP BP A1 A2 Z N</code>) alongside the full-genome munged
+file. Only variants present in <code>w_hm3.snplist</code> with alleles
+matching the merge-alleles list are kept; strand-ambiguous SNPs are
+dropped. Every LDSC step downstream — heritability, rG against a
+reference panel, and within-list rG — reads this restricted copy so that
+both sides of any <code>--rg</code> call share the same SNP set and
+allele orientation.</p>
 <p>Results are stored in <code>{outdir}/results/{gwas}/ldsc/</code>.</p>
+<hr />
+</div>
+<div id="bivariate-ldsc-genetic-correlation" class="section level2">
+<h2>Bivariate LDSC (genetic correlation)</h2>
+<p>Genetic correlation (<span class="math inline">\(r_g\)</span>)
+between GWAS is estimated using bivariate LDSC
+(<code>ldsc.py --rg</code>). Because both sides of each pair are the
+<code>.cleaned.munged.mergealleles.sumstats.gz</code> files produced by
+the pipeline itself, allele orientation and SNP overlap are guaranteed
+by construction — the “Incompatible alleles in .sumstats files” error
+mode is avoided without special handling.</p>
+<p>Two independent rG passes are available:</p>
+<ul>
+<li><strong>Against a reference panel</strong>
+(<code>gencor_gwas_list</code>). One <code>--rg</code> call per (primary
+GWAS × reference trait); the reference list is a
+<code>gwas_list</code>-shaped file whose <code>path</code> column points
+at already-munged <code>.sumstats.gz</code> files. Per-pair results and
+the log per pair are written under
+<code>{outdir}/results/{gwas}/gencor/</code>; the aggregated per-primary
+CSV (<code>{gwas}_gencor_res.csv</code>) applies BH-FDR across every
+reference trait for that primary.</li>
+<li><strong>Within the primary list</strong>
+(<code>gencor_within_gwas_list: T</code>). One <code>--rg</code> call
+per unique (primary <span class="math inline">\(i\)</span>, primary
+<span class="math inline">\(j\)</span>) pair with <span
+class="math inline">\(i \ne j\)</span>. A helper rule synthesises a
+per-primary <code>gencor_within_list.txt</code> listing every other EUR
+primary (with <code>path</code> pointing at that primary’s
+<code>.cleaned.munged.mergealleles.sumstats.gz</code>), then reuses the
+same shell loop as the reference-panel case. Results land in
+<code>{outdir}/results/{gwas}/gencor_within/</code>. Self-pairs are
+excluded at list-build time; non-EUR primaries are skipped upstream by
+the pipeline’s standard <code>gwas_list_df_eur</code> filter.</li>
+</ul>
+<p>Failure handling is identical for both passes: <code>ldsc.py</code>
+exits <code>0</code> even on
+<code>KeyError: 'Incompatible alleles in .sumstats files'</code>, so the
+shell loop writes a <code>GENCOR_PAIR_FAILED:</code> marker on non-zero
+exit and the R post-processor
+(<code>scripts/process_ldsc_gencor.R</code>) treats that marker (and
+LDSC’s own <code>ERROR computing rg</code> line) as an <code>NA</code>
+row, keeping successful pairs intact.</p>
+<hr />
+</div>
+<div id="sbayesrc-snp-based-heritability-polygenicity"
+class="section level2">
+<h2>SBayesRC (SNP-based heritability &amp; polygenicity)</h2>
+<p><a href="https://cnsgenomics.com/software/gctb/">GCTB SBayesRC</a>
+estimates SNP-based heritability and polygenicity from GWAS summary
+statistics using a Bayesian multi-component mixed model that
+incorporates functional genomic annotations and a genome-wide
+eigen-decomposed LD reference. It is an optional alternative to LDSC for
+heritability, and additionally reports polygenicity.</p>
+<p>The pipeline runs the official <strong>gctb 2.5.5</strong> binary in
+two steps per GWAS: (1) <code>--impute-summary</code> QCs and imputes
+the summary statistics to the LD-reference SNP set, then (2)
+<code>--sbayes RC</code> fits the model with the baseline annotation.
+SNP-heritability is summarised from the post-burn-in MCMC trace of
+<code>hsq</code> as the posterior <strong>mode</strong> (robust for the
+skewed near-zero posterior) with a <strong>95% HPD</strong> interval and
+posterior <strong>mean/SD</strong> (the SD is the posterior SD, i.e. the
+standard error). Polygenicity is the posterior-mean number of
+non-zero-effect variants (sum of the non-null mixture components) and
+its proportion <span class="math inline">\(\pi\)</span>. Effective
+sample size (ESS) of the <code>hsq</code> draws is reported as a mixing
+diagnostic.</p>
+<p>The LD reference (UK Biobank HapMap3 eigen-decomposition) is chosen
+per-GWAS from the population column (<strong>EUR/EAS/AFR</strong> only;
+other populations are skipped). The eigen-LD and baseline annotation are
+downloaded from the official GCTB site and staged in
+<code>resdir</code>. Results are stored in
+<code>{outdir}/results/{gwas}/sbayesrc/</code>. This is a
+heritability/polygenicity summary, <strong>not</strong> a fine-mapping
+output.</p>
+<p><strong>Alternative — SBayesRC via the R package
+(<code>sbayesrc_r</code>).</strong> The same model is also available
+through the <strong>SBayesRC R package</strong> (Zheng et al. 2024;
+<code>SBayesRC::tidy()</code> → <code>impute()</code> →
+<code>sbayesrc()</code>) over the <em>same</em> UK Biobank HapMap3
+eigen-LD reference. It is a faster engine — it multithreads the MCMC,
+where the gctb binary effectively does not — and is enabled with the
+separate <code>sbayesrc_r</code> flag. It reports SNP-h² as the
+posterior <strong>mean (SD)</strong> and polygenicity (non-zero
+variants, <span class="math inline">\(\pi\)</span>) from the package’s
+<code>.par</code> output (there is no retained MCMC trace, hence no mode
+/ HPD / density). Results are stored in
+<code>{outdir}/results/{gwas}/sbayesrc_r/</code>.</p>
+<hr />
+</div>
+<div id="sumher-snp-based-heritability" class="section level2">
+<h2>SumHer (SNP-based heritability)</h2>
+<p><a href="https://dougspeed.com/sumher/">SumHer</a>, part of the <a
+href="https://dougspeed.com/ldak/">LDAK</a> software, provides a third
+SNP-heritability estimator alongside LDSC and SBayesRC (enabled with the
+<code>sumher</code> flag). It runs LDAK’s <code>--sum-hers</code> under
+the <strong>BLD-LDAK</strong> heritability model over a pre-computed
+HapMap3 tagging file, on the observed scale. SumHer assumes a different
+relationship between per-SNP heritability and allele frequency/LD than
+LDSC’s infinitesimal model, so its estimate is a useful complement
+rather than a replacement.</p>
+<p>The tagging file is chosen per-GWAS from the population column
+(EUR/EAS/AFR). Low-frequency/poorly-imputed variants are filtered using
+the <code>sumher_cutoff</code> and <code>sumher_max_missing</code>
+thresholds. Results are stored in
+<code>{outdir}/results/{gwas}/sumher/</code>
+(<code>{gwas}.sumher.clean.csv</code>).</p>
 <hr />
 </div>
 <div id="ld-clumping" class="section level2">
@@ -644,6 +889,24 @@ statistics and an LD reference panel.</p>
 <p>Results are stored in <code>{outdir}/results/{gwas}/cojo/</code>.</p>
 <hr />
 </div>
+<div id="manc-cojo" class="section level2">
+<h2>Manc-COJO</h2>
+<p><a
+href="https://github.com/light156/multi-ancestry-COJO">Manc-COJO</a>
+v1.1.0 (Wang et al. 2026) reproduces GCTA-COJO’s single-ancestry
+stepwise conditional selection with a much faster implementation
+(roughly 5–6× faster, at a fraction of the memory). It is the COJO
+method the pipeline uses (config <code>manc_cojo: T</code>): it runs on
+the same summary statistics, LD reference panel and parameters as
+GCTA-COJO, and on test data selects an identical set of conditionally
+independent SNPs with identical joint effects. GCTA-COJO (config
+<code>cojo: T</code>) is retained for internal comparison but is no
+longer the method consumed by the results package and output viewer.</p>
+<p>Results are stored in <code>{outdir}/results/{gwas}/manc_cojo/</code>
+(GCTA-COJO, when run, in
+<code>{outdir}/results/{gwas}/cojo/</code>).</p>
+<hr />
+</div>
 </div>
 <div id="part-2-gene-finding-analyses" class="section level1">
 <h1>Part 2: Gene finding analyses</h1>
@@ -664,6 +927,42 @@ locus (configurable)</li>
 </ol>
 <p>Results are stored in
 <code>{outdir}/results/{gwas}/finemap/</code>.</p>
+<hr />
+</div>
+<div id="effector-gene-prioritisation" class="section level2">
+<h2>Effector-gene prioritisation</h2>
+<p>Beyond locating credible-set variants, the pipeline offers three
+optional layers that help nominate the gene(s) most likely to mediate
+each signal.</p>
+<p><strong>Credible-set coding annotation
+(<code>credset_coding_annot</code>).</strong> Requires
+<code>finemap: T</code>. For every fine-mapped credible-set variant
+above a PIP threshold (<code>credset_coding_pip_thresh</code>, default
+0.1), the pipeline annotates protein-coding consequences using <a
+href="https://doi.org/10.1093/bioinformatics/btx100">BCFtools/csq</a>
+(haplotype-aware consequence calling against the Ensembl GRCh37
+transcript set) and missense pathogenicity using precomputed <a
+href="https://doi.org/10.1126/science.adg7492">AlphaMissense</a> GRCh37
+scores. This flags credible sets that implicate a gene directly through
+a coding change. Results are written alongside the fine-mapping output
+(<code>{gwas}.GW.credset_coding_summary.csv</code> and
+<code>{gwas}.GW.credset_coding.csv</code>).</p>
+<p><strong>PoPS (<code>pops</code>).</strong> Requires
+<code>magma_gene: T</code>. The <a
+href="https://doi.org/10.1038/s41588-023-01443-6">Polygenic Priority
+Score</a> prioritises genes by integrating genome-wide polygenic signal
+(from a gene-level MAGMA step run on Ensembl gene IDs) with a large
+panel of gene features, independent of a gene’s proximity to the lead
+variant. Results are stored in
+<code>{outdir}/results/{gwas}/pops/</code>.</p>
+<p><strong>CALDERA (<code>caldera</code>).</strong> Requires
+<code>pops: T</code> <strong>and</strong> <code>finemap: T</code>. <a
+href="https://doi.org/10.1371/journal.pgen.1012079">CALDERA</a> applies
+a pretrained model to each fine-mapped locus, combining credible-set
+membership and the PoPS prioritisation to identify the most probable
+effector gene per locus. Results are stored in
+<code>{outdir}/results/{gwas}/caldera/</code>
+(<code>{gwas}.GW.caldera.csv</code>).</p>
 <hr />
 </div>
 <div id="magma-gene-level-association" class="section level2">
@@ -690,11 +989,20 @@ predicted gene expression is associated with the GWAS phenotype. The
 pipeline supports multiple eQTL reference panels:</p>
 <ul>
 <li><strong>GTEx panels</strong>: Tissue-specific eQTL weights from the
-GTEx consortium (user-specified tissues)</li>
+GTEx consortium v8 (user-specified tissues)</li>
 <li><strong>PsychENCODE</strong>: Brain-specific eQTL weights from the
 PsychENCODE consortium</li>
 <li><strong>Non-GTEx panels</strong>: Additional eQTL panels (e.g. CMC
 brain RNA-seq)</li>
+<li><strong>Fetal-brain panel</strong>
+(<code>twas_panel_fetal_brain</code>): Gene-level fetal-brain expression
+weights (<a href="https://doi.org/10.6084/m9.figshare.11637036">Bray,
+O’Brien, Pain et al. 2020</a>)</li>
+<li><strong>HERV panel</strong> (<code>twas_panel_herv</code>): Human
+endogenous retrovirus (retrotranscriptome) weights from brain (<a
+href="https://doi.org/10.18742/22179655">Duarte, Pain et al. 2024</a>);
+HERV features are excluded from the gene-level downstream analyses and
+FDR-corrected separately</li>
 <li><strong>External panels</strong>: User-provided TWAS weight panels
 in FUSION format</li>
 </ul>
@@ -752,7 +1060,9 @@ prediction models in place of gene expression models.</p>
 href="https://drugtargetor.com/">DrugTargetor</a> drug-gene interaction
 sets. This tests whether genes targeted by specific drugs are enriched
 for GWAS associations. The analysis also evaluates enrichment at the ATC
-(Anatomical Therapeutic Chemical) classification level.</p>
+(Anatomical Therapeutic Chemical) classification level (see <a
+href="#atc-class-enrichment-vif-ols-gls-and-wilcoxon">ATC-class
+enrichment</a> below — VIF-OLS, GLS, and Wilcoxon).</p>
 <p>Results are stored in
 <code>{outdir}/results/{gwas}/magma/</code>.</p>
 <hr />
@@ -763,7 +1073,7 @@ for GWAS associations. The analysis also evaluates enrichment at the ATC
 gene set enrichment analysis using TWAS results rather than SNP-level
 summary statistics. By leveraging gene expression prediction, TWAS-GSEA
 can detect drug-gene set enrichments that are not captured by
-traditional MAGMA-based approaches.</p>
+MAGMA-based approaches.</p>
 <p>Both directional and non-directional enrichment tests are
 available:</p>
 <ul>
@@ -774,6 +1084,128 @@ effect direction</li>
 </ul>
 <p>Results are aggregated across TWAS panels and stored alongside other
 enrichment results.</p>
+<div id="atc-class-enrichment-vif-ols-gls-and-wilcoxon"
+class="section level3">
+<h3>ATC-class enrichment: VIF-OLS, GLS, and Wilcoxon</h3>
+<p>ATC (Anatomical Therapeutic Chemical) drug <em>classes</em> are
+scored with three tests — for both the MAGMA and TWAS-GSEA DrugTargetor
+analyses — that all ask the same question: are the drugs in a class more
+associated than other drugs? They start from the same per-drug
+statistics and differ only in how they aggregate them to the class
+level:</p>
+<ul>
+<li><strong>VIF-OLS (<code>drug_targetor_atc_gls</code>,
+<code>magma_drugtargetor_gls</code>)</strong>: a CAMERA-style test (<a
+href="https://doi.org/10.1093/nar/gks461">Wu &amp; Smyth 2012</a>) that
+regresses the per-drug statistic on an ATC-class indicator (plus
+gene-set-size covariates) by ordinary least squares, with the standard
+error inflated for drugs that share target genes.</li>
+<li><strong>GLS (<code>drug_targetor_atc_gls</code>,
+<code>magma_drugtargetor_gls</code>)</strong>: a DRUGSETS-style test (<a
+href="https://doi.org/10.1101/2022.09.06.22279660">Bell et al. 2022</a>)
+that fits the same regression by generalised least squares — weighting
+by the drug–drug correlation of the per-drug statistics instead of
+inflating the standard error.</li>
+<li><strong>Wilcoxon (<code>twas_gsea_drugtargetor</code>,
+<code>magma_drugtargetor</code>)</strong>: each drug is scored
+individually, then a competitive Wilcoxon rank-sum is run on the
+per-drug statistics within each ATC class.</li>
+</ul>
+<p>VIF-OLS and GLS (both enabled by the <code>*_gls</code> flags) are
+each reported for two engines:</p>
+<ul>
+<li><strong>MAGMA</strong>: on the MAGMA per-drug competitive statistics
+(<code>BETA/SE</code>), with the drug–drug correlation reconstructed
+from the MAGMA gene–gene correlations in <code>.genes.raw</code> (the
+approach of Bell et al.). It is <strong>non-directional</strong>
+(magnitude) and <strong>genome-wide</strong> (a single result, not per
+eQTL panel).</li>
+<li><strong>TWAS-GSEA</strong>: on the per-drug signed TWAS-GSEA
+<code>T</code>, with the exact drug–drug correlation TWAS-GSEA computes
+internally (<code>cov2cor(Z_whᵀZ_wh)</code>, dumped from the same
+per-drug run via <code>--drug_corr_out</code>, no extra TWAS pass). It
+is <strong>directional</strong>, computed <strong>per eQTL
+panel</strong>, and reports a <strong>coefficient with a 95% CI</strong>
+(read the CI, not the sign, near the null).</li>
+</ul>
+<p>VIF-OLS and GLS are computed at ATC levels L2 (1st–3rd chars), L3
+(1st–4th) and L4 (1st–5th); the Wilcoxon is L3 only.</p>
+</div>
+<div id="interpreting-direction-and-the-per-gene-evidence-view"
+class="section level3">
+<h3>Interpreting direction, and the per-gene evidence view</h3>
+<p>For the directional (TWAS-GSEA) results, direction
+(<code>Matches</code> vs <code>Opposes disease</code>) reflects the sign
+of the class’s aggregate statistic, but its therapeutic meaning depends
+on <strong>what the drug–gene set encoding captures</strong> and
+<strong>which target genes are TWAS-modelled</strong> in the panel.
+DrugTargetor signs are largely drug perturbation signatures (source
+<code>DSIGDB</code>) — the drug’s <em>observed</em> effect on each
+gene’s expression — which can include compensatory or off-target effects
+that point opposite to the therapeutic mechanism. For example a
+lipid-lowering class can read as <code>Matches</code> a CAD signature
+because the modelled driver is a compensatory up-regulation of
+<code>PCSK9</code>, while the actual drug target (<code>NPC1L1</code>)
+is not TWAS-modelled. (The MAGMA GLS is non-directional, so this caveat
+does not apply to it.)</p>
+<p>To make this legible, when <code>twas_gsea_drugtargetor</code> is on
+the pipeline also emits a per-gene <strong>evidence</strong> table
+(<code>twas_gsea_drugtargetor_evidence_{panel}.rds</code>, script
+<code>drug_targetor_gene_evidence.R</code>): for every drug and every
+ATC class it lists the member genes with their signed membership, TWAS
+Z, contribution (membership × TWAS Z), evidence provenance (source
+database and <code>activity_type</code>), and the modelled-vs-total
+coverage. The Shiny output explorer exposes this as a drill-down so
+users can see exactly which genes drive an association and where the
+evidence came from.</p>
+<hr />
+</div>
+</div>
+<div id="pathway-enrichment-magma-twas-gsea" class="section level2">
+<h2>Pathway enrichment (MAGMA + TWAS-GSEA)</h2>
+<p>When <code>pathway_gmt_dir</code> is set and
+<code>magma_pathway: T</code> and/or <code>twas_gsea_pathway: T</code>
+are enabled, the same MAGMA gene-set-analysis and non-directional
+TWAS-GSEA machinery is applied to user-supplied <code>.gmt</code> files
+(typically MSigDB collections). The pipeline globs <code>*.gmt</code> in
+<code>pathway_gmt_dir</code> at parse time and fans out one job per
+(primary GWAS × gmt) for MAGMA, and one per (primary GWAS × TWAS panel ×
+gmt) for TWAS-GSEA.</p>
+<p><strong>Entrez ↔︎ Symbol conversion.</strong> MSigDB <code>.gmt</code>
+files are typically keyed on Entrez IDs. MAGMA operates directly on
+Entrez IDs (matching the <code>NCBI37.3.gene.loc</code> gene table it
+already uses), so no conversion is needed on that side. TWAS-GSEA
+matches gene set members to gene symbols instead, so a small
+pre-processing rule
+(<code>scripts/convert_gmt_entrez_to_symbol.R</code>) rewrites each
+<code>.gmt</code> into a symbol-keyed copy under
+<code>{outdir}/results/pathway_gmts/</code> using the same
+<code>NCBI37.3.gene.loc</code> file as the mapping. Genes without a
+symbol match are dropped with a per-gmt count logged; the user’s input
+directory is never modified.</p>
+<p><strong>Statistics.</strong> Both sides mirror the DrugTargetor
+equivalents:</p>
+<ul>
+<li>MAGMA runs a competitive gene-set test per gene set, emitting
+<code>NGENES, BETA, SE, P</code> in
+<code>magma_pathway.gsa.out</code>.</li>
+<li>TWAS-GSEA runs its non-directional right-tail enrichment (probit
+link on <span class="math inline">\(1 - P_{\text{TWAS}}\)</span>) per
+(panel, gmt) pair, emitting <code>Estimate, SE, T, P</code> in
+<code>.competitive.txt</code>.</li>
+</ul>
+<p>Per-gmt cleaned CSVs land under
+<code>{outdir}/results/{gwas}/magma/pathway/{gmt}/</code> and
+<code>{outdir}/results/{gwas}/twas/pathway/{gmt}/</code> with per-set
+BH-FDR <strong>deliberately deferred</strong> to bundle-write time.</p>
+<p><strong>Pooled FDR.</strong> The <code>read_pathway_magma()</code>
+and <code>read_pathway_twas_gsea()</code> helpers in
+<code>package_results_functions.R</code> <code>rbind</code> every
+per-gmt CSV for a primary before applying
+<code>p.adjust(P, method = "BH")</code> once — for TWAS-GSEA the pool
+also includes every TWAS panel. This means the reported
+<code>P.FDR</code> correctly reflects the full multiple-testing burden
+of the pathway pass, not the per-file burden.</p>
 <hr />
 </div>
 <div id="twas-gsea-cmap-drug-signatures" class="section level2">
@@ -813,21 +1245,114 @@ specific tissues are enriched for GWAS associations. This uses GTEx
 tissue expression profiles to identify tissues where GWAS-associated
 genes are preferentially expressed, and performs conditional analysis to
 identify independently enriched tissues.</p>
+<p><strong>Conditional analysis.</strong> The marginal test evaluates
+each GTEx tissue independently, so several tissues can appear enriched
+simply because their expression profiles overlap with the true driving
+tissue rather than carrying independent signal. To resolve this,
+<code>scripts/magma_tissue_conditional.R</code> takes the tissues that
+are FDR-significant (<code>P.FDR ≤ 0.05</code>) in the marginal test,
+orders them by p-value, and iteratively re-tests each remaining tissue
+while conditioning on the current lead tissue’s expression profile (via
+MAGMA’s <code>condition-hide</code>, alongside the <code>Average</code>
+expression covariate).</p>
+<p>A tissue is <strong>retained</strong> if any of the following hold
+after conditioning:</p>
+<ul>
+<li><strong>Collinear with the lead</strong> — the conditional model
+cannot separate its signal from the lead’s (variance-explained is
+undefined / <code>NA</code>). The tissue is kept because it is
+statistically indistinguishable from the lead, not because it adds
+independent information.</li>
+<li><strong>Comparable marginal strength</strong> — its marginal χ² is
+within 95% of the lead’s (<code>R2_ratio &gt; 0.95</code>), i.e. the two
+tissues are essentially co-leading.</li>
+<li><strong>Still significant after conditioning</strong> — its
+conditional <code>P &lt; 0.05</code>, meaning it contributes signal
+beyond what the lead explains.</li>
+</ul>
+<p>Tissues that fail all three criteria are dropped, because their
+marginal enrichment is adequately accounted for by tissues already
+retained. The final set is written to
+<code>magma_tissue_conditional.indep.txt</code>. A retained tissue
+should be interpreted as a plausible driver of the GWAS signal, but
+retention does not imply it acts independently of every other retained
+tissue: some are kept precisely because collinearity prevents that
+distinction.</p>
 <p>Results are stored in
 <code>{outdir}/results/{gwas}/magma/</code>.</p>
+<hr />
+</div>
+<div id="magma-gene-set-tissue-interaction" class="section level2">
+<h2>MAGMA gene-set × tissue interaction</h2>
+<p>When <code>magma_interaction.enabled: true</code>, the pipeline runs
+a post-hoc gene-set × tissue interaction analysis
+(<code>magma_gene_set_by_tissue_interaction</code> rule) that asks, for
+each gene set, whether its GWAS enrichment is driven by genes expressed
+in particular GTEx tissues rather than being uniform across tissues.
+Because MAGMA’s interaction model has a hard gene-set-size floor, only
+sets with at least <code>min_set_size</code> genes (default 100; a floor
+of 25 is enforced) are tested.</p>
+<p>Raw hits are filtered with a de Leeuw et al. 2018-style follow-up
+(top-quartile and outlier-removed re-tests, controlled by
+<code>followup_p_threshold</code>), and gene sets that interact in
+implausibly many tissues at once are flagged as bias-suspect
+(<code>bias_flag_p_threshold</code>,
+<code>bias_flag_min_tissues</code>). Results are written under
+<code>{outdir}/results/{gwas}/magma/interaction/</code> and BH-corrected
+at <code>fdr_threshold</code>.</p>
 <hr />
 </div>
 </div>
 <div id="results-packaging" class="section level1">
 <h1>Results packaging</h1>
 <p>The <code>package_results</code> rule (<code>rules/report.smk</code>)
-aggregates all analysis results into a single R list object saved as
-<code>results_package.rds</code>. This file is the primary output for
-downstream analysis and visualisation.</p>
-<p>The results package contains nested lists structured by GWAS and
-analysis type, and can be loaded directly into R or explored using the
-bundled <a href="pipeline_guide.html#using-the-shiny-explorer">Shiny
-application</a>.</p>
+aggregates every analysis into a split-per-block bundle:</p>
+<ul>
+<li><code>{outdir}/results/package/</code> — one <code>.rds</code> per
+analysis block (<code>gwas_qc</code>, <code>snp_assoc</code>,
+<code>mol_assoc/exp/fusion</code>, <code>tx/drug</code>,
+<code>tx/pathway</code>, <code>tissue</code>, …) organised as
+<code>gwas/&lt;GWAS&gt;/&lt;block&gt;.rds</code>, plus
+<code>configuration/config.rds</code>,
+<code>configuration/gwas_list.rds</code>, <code>manifest.json</code>,
+and a copy of <code>reader.R</code> so the bundle is
+self-contained.</li>
+<li><code>{outdir}/results/bundle.tar.gz</code> — the tarballed
+<code>package/</code> directory. This is the file the Shiny explorer
+accepts and the download the web app hands users.</li>
+</ul>
+<p>The canonical block IDs are defined in
+<code>scripts/reader.R:.gd_block_ids</code>. Downstream code loads
+blocks lazily via <code>gd_open()</code> →
+<code>gd_read(gd, "&lt;gwas&gt;", "&lt;block&gt;")</code> so that memory
+usage scales with the block being inspected rather than with the full
+bundle — see the <a
+href="pipeline_guide.html#reading-results-into-r">User Guide</a> for
+examples.</p>
+<p>Before packaging, the <code>lost_signals</code> rule
+(<code>scripts/summarise_lost_signals.R</code>) reads the per-variant
+removed-variant file and the cleaned sumstats, counts the removed
+genome-wide-significant (<code>P &lt; 5e-8</code>) variants by reason,
+and groups them into approximate ~1 Mb loci around each lead removed
+variant — flagging loci where every genome-wide-significant variant was
+removed (a <em>lost signal</em>) versus those where a variant was
+retained. Its output (<code>{gwas}.lost_signals.rds</code>), together
+with the raw-input Manhattan data, is folded into the
+<code>gwas_qc</code> block as <code>gwas_qc$lost_signals</code> and
+<code>gwas_qc$manhattan_raw</code>, which the Shiny explorer’s
+<strong>Removed Variants</strong> sub-tab displays.</p>
+<p>Pooled-FDR helpers in
+<code>scripts/functions/package_results_functions.R</code>
+(e.g. <code>read_pathway_magma()</code>,
+<code>read_twas_gsea_drug()</code>,
+<code>read_twas_gsea_cmap_drug()</code>) compute BH-adjusted p-values
+across the natural pooling unit (all gmts for pathway, all panels for
+TWAS-GSEA, all CMAP signatures × panels for CMAP) at bundle-write time,
+so the FDR column in each block reflects the correct multiple-testing
+burden without the consumer having to re-adjust.</p>
+<p>For backwards compatibility, <code>gd_open()</code> also accepts a
+legacy monolithic <code>results_package.rds</code> produced by older
+pipeline runs.</p>
 <hr />
 <p>For questions or issues, please contact Oliver Pain (<a
 href="mailto:oliver.pain@kcl.ac.uk"

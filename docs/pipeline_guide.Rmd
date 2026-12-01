@@ -46,7 +46,7 @@ Analyses are organised into three parts:
 
 - GWAS summary statistic quality control
 - Confounding and SNP-heritability estimation (LDSC)
-- Identification of independent associations (LD clumping, GCTA-COJO)
+- Identification of independent associations (LD clumping, COJO [Manc-COJO])
 
 **Part 2: Gene finding analyses**
 
@@ -155,7 +155,26 @@ params <- list(
   list(Parameter = '`outdir`', Description = 'Output directory for all results', Example = '`my_output`'),
   list(Parameter = '`config_file`', Description = 'Path to this config file', Example = '`config/config.yaml`'),
   list(Parameter = '`gwas_list`', Description = 'Path to the GWAS list file', Example = '`config/gwas_list.txt`'),
-  list(Parameter = '`resdir`', Description = 'Resource directory for downloaded dependencies (default: `resources`). Set to `NA` to use default.', Example = '`resources`')
+  list(Parameter = '`resdir`', Description = 'Resource directory for downloaded dependencies (default: `resources`). Set to `NA` to use default.', Example = '`resources`'),
+  list(Parameter = '`pathway_gmt_dir`', Description = 'Directory of user-supplied MSigDB-style `.gmt` files (Entrez IDs) for pathway enrichment. The pipeline globs `*.gmt` at parse time; each file becomes one wildcard target. Only consulted when `magma_pathway: T` and/or `twas_gsea_pathway: T`.', Example = '`data/msigdb`')
+)
+
+df <- do.call(rbind, lapply(params, as.data.frame, stringsAsFactors = FALSE))
+kable(df, format = 'markdown')
+```
+
+</details>
+
+<details><summary>**View GWAS QC threshold parameters**</summary>
+
+These control the summary-statistic cleaning step (`sumstat_cleaner.R`). The defaults are sensible for most GWAS; adjust only if you understand the consequences.
+
+```{r, eval=T, echo=F, results='asis'}
+params <- list(
+  list(Parameter = '`info`', Description = 'Minimum imputation INFO score (variants below are removed; applied only if an INFO column is present)', Example = '`0.9`'),
+  list(Parameter = '`maf`', Description = 'Minimum minor allele frequency (variants below are removed; applied only if a frequency column is present)', Example = '`0.01`'),
+  list(Parameter = '`maf_diff`', Description = 'Maximum allowed absolute difference between the reported and reference-panel allele frequency', Example = '`0.2`'),
+  list(Parameter = '`removed_p_thresh`', Description = 'Only QC-removed variants with `P` below this threshold are recorded in the `.cleaned.removed.gz` sidecar (keeps the file small)', Example = '`1.0e-5`')
 )
 
 df <- do.call(rbind, lapply(params, as.data.frame, stringsAsFactors = FALSE))
@@ -171,12 +190,22 @@ All analysis toggles accept `T` (run) or `F` (skip).
 ```{r, eval=T, echo=F, results='asis'}
 params <- list(
   list(Parameter = '`clump`', Description = 'LD clumping to identify independent significant SNPs', Part = 'Part 1'),
-  list(Parameter = '`cojo`', Description = 'GCTA-COJO conditional analysis for independent associations', Part = 'Part 1'),
+  list(Parameter = '`manc_cojo`', Description = 'Manc-COJO conditional & joint analysis for independent associations (fast GCTA-COJO re-implementation; the COJO method used)', Part = 'Part 1'),
+  list(Parameter = '`cojo`', Description = 'GCTA-COJO conditional analysis (retained for comparison; superseded by manc_cojo)', Part = 'Part 1'),
   list(Parameter = '`finemap`', Description = 'SuSiE fine-mapping analysis', Part = 'Part 1'),
   list(Parameter = '`ldsc`', Description = 'LD score regression for heritability and intercept estimation', Part = 'Part 1'),
+  list(Parameter = '`sbayesrc`', Description = 'GCTB SBayesRC: SNP-based heritability and polygenicity (number of non-zero-effect variants); EUR/EAS/AFR only', Part = 'Part 1'),
+  list(Parameter = '`sbayesrc_r`', Description = 'SBayesRC via the R package: same SNP-h2 + polygenicity as `sbayesrc`, faster engine (params `sbayesrc_r_ldref/annot/threads/seed`); EUR/EAS/AFR only', Part = 'Part 1'),
+  list(Parameter = '`sumher`', Description = 'LDAK SumHer SNP-based heritability under the BLD-LDAK model (a third heritability estimator alongside `ldsc` and `sbayesrc`; params `sumher_ref/ldak/cutoff/max_missing/threads`); EUR/EAS/AFR only', Part = 'Part 1'),
+  list(Parameter = '`gencor_within_gwas_list`', Description = 'Bivariate LDSC rG among every pair of EUR primaries in `gwas_list` (requires `ldsc: T`; self-pairs and non-EUR primaries skipped)', Part = 'Part 1'),
   list(Parameter = '`magma_gene`', Description = 'MAGMA gene-level association analysis', Part = 'Part 2'),
-  list(Parameter = '`twas_panel_fusion`', Description = 'TWAS using FUSION GTEx and non-GTEx weight panels', Part = 'Part 2'),
+  list(Parameter = '`credset_coding_annot`', Description = 'Coding-variant annotation of fine-mapped credible sets (AlphaMissense + BCFtools/csq; params `alphamissense_hg19/csq_gff3/csq_fasta/credset_coding_pip_thresh`). Requires `finemap: T`', Part = 'Part 2'),
+  list(Parameter = '`pops`', Description = 'Polygenic Priority Score for effector-gene prioritisation (params `pops_repo/features/gene_annot`). Requires `magma_gene: T`', Part = 'Part 2'),
+  list(Parameter = '`caldera`', Description = 'CALDERA effector-gene identification from fine-mapped credible sets (param `caldera_repo`). Requires `pops: T` and `finemap: T`', Part = 'Part 2'),
+  list(Parameter = '`twas_panel_fusion`', Description = 'TWAS using FUSION GTEx (v8) and non-GTEx weight panels', Part = 'Part 2'),
   list(Parameter = '`twas_panel_psychencode`', Description = 'TWAS using PsychENCODE panel', Part = 'Part 2'),
+  list(Parameter = '`twas_panel_fetal_brain`', Description = 'TWAS using the fetal-brain gene-level FUSION panel', Part = 'Part 2'),
+  list(Parameter = '`twas_panel_herv`', Description = 'TWAS using the HERV (human endogenous retrovirus) retrotranscriptome FUSION panel; HERV features are FDR-corrected separately and excluded from gene-level downstream analyses', Part = 'Part 2'),
   list(Parameter = '`twas_conditional`', Description = 'Conditional analysis of significant TWAS hits', Part = 'Part 2'),
   list(Parameter = '`smr_expression_panel_psychencode`', Description = 'SMR using PsychENCODE eQTL data', Part = 'Part 2'),
   list(Parameter = '`smr_expression_panel_metabrain_cortex`', Description = 'SMR using MetaBrain cortex eQTL data', Part = 'Part 2'),
@@ -189,11 +218,99 @@ params <- list(
   list(Parameter = '`pwas_panel_banner`', Description = 'PWAS using Banner brain pQTL weights', Part = 'Part 2'),
   list(Parameter = '`smr_protein_panel_rosmap`', Description = 'SMR using ROSMAP pQTL data', Part = 'Part 2'),
   list(Parameter = '`magma_drugtargetor`', Description = 'MAGMA gene set enrichment using DrugTargetor drug-gene sets', Part = 'Part 3'),
+  list(Parameter = '`magma_drugtargetor_gls`', Description = 'Model-based ATC-class readouts for MAGMA: VIF-OLS (CAMERA-style) and GLS (DRUGSETS-style; Bell et al. 2022), non-directional. Requires magma_drugtargetor', Part = 'Part 3'),
   list(Parameter = '`twas_gsea_drugtargetor`', Description = 'TWAS-GSEA enrichment using DrugTargetor drug-gene sets', Part = 'Part 3'),
   list(Parameter = '`twas_gsea_drugtargetor_nondirectional`', Description = 'Non-directional TWAS-GSEA DrugTargetor enrichment', Part = 'Part 3'),
+  list(Parameter = '`drug_targetor_atc_gls`', Description = 'Model-based ATC-class readouts for TWAS-GSEA: VIF-OLS (CAMERA-style) and GLS (DRUGSETS-style; Bell et al. 2022), directional, report coefficient + 95% CI. Requires twas_gsea_drugtargetor', Part = 'Part 3'),
   list(Parameter = '`twas_gsea_cmap`', Description = 'TWAS-GSEA against CMAP level5 drug signatures', Part = 'Part 3'),
   list(Parameter = '`gcsc`', Description = 'Gene co-regulation-based drug scoring (GCSC)', Part = 'Part 3'),
-  list(Parameter = '`tissue_magma`', Description = 'MAGMA tissue enrichment analysis', Part = 'Part 3')
+  list(Parameter = '`tissue_magma`', Description = 'MAGMA tissue enrichment analysis', Part = 'Part 3'),
+  list(Parameter = '`magma_interaction`', Description = 'MAGMA gene-set x tissue interaction analysis. This is a nested block, not a `T`/`F` toggle: set `magma_interaction.enabled: true` (see the MAGMA interaction parameters below)', Part = 'Part 3'),
+  list(Parameter = '`magma_pathway`', Description = 'MAGMA gene-set enrichment against user-supplied `.gmt` pathway sets (requires `magma_gene: T` and `pathway_gmt_dir`)', Part = 'Part 3'),
+  list(Parameter = '`twas_gsea_pathway`', Description = 'Non-directional TWAS-GSEA against user-supplied `.gmt` pathway sets (requires a TWAS panel and `pathway_gmt_dir`)', Part = 'Part 3')
+)
+
+df <- do.call(rbind, lapply(params, as.data.frame, stringsAsFactors = FALSE))
+kable(df, format = 'markdown')
+```
+
+</details>
+
+<details><summary>**View SBayesRC parameters**</summary>
+
+Only consulted when `sbayesrc: T`. References default to the copies staged in `resdir`.
+
+```{r, eval=T, echo=F, results='asis'}
+params <- list(
+  list(Parameter = '`sbayesrc_ldref`', Description = 'Directory of per-population eigen-decomposed LD (`<dir>/<POP>/{ldm.info,snp.info,block*.eigen.bin}`). `NA` = use the copy staged in `resdir` by `download_sbayesrc_ref`.', Example = '`NA`'),
+  list(Parameter = '`sbayesrc_annot`', Description = 'GCTB baseline functional annotation file. `NA` = use the copy staged in `resdir` by `download_sbayesrc_annot`.', Example = '`NA`'),
+  list(Parameter = '`sbayesrc_threads`', Description = 'MCMC threads (the single chain barely scales past ~4 cores)', Example = '`4`'),
+  list(Parameter = '`sbayesrc_seed`', Description = 'MCMC random seed (for reproducible runs)', Example = '`1`'),
+  list(Parameter = '`sbayesrc_chain_length`', Description = 'MCMC chain length', Example = '`3000`'),
+  list(Parameter = '`sbayesrc_burn_in`', Description = 'MCMC burn-in iterations discarded', Example = '`1000`')
+)
+
+df <- do.call(rbind, lapply(params, as.data.frame, stringsAsFactors = FALSE))
+kable(df, format = 'markdown')
+```
+
+</details>
+
+<details><summary>**View SumHer parameters**</summary>
+
+Only consulted when `sumher: T`. References default to the copies staged in `resdir`.
+
+```{r, eval=T, echo=F, results='asis'}
+params <- list(
+  list(Parameter = '`sumher_ref`', Description = 'Base directory holding the per-population BLD-LDAK HapMap3 tagging files (`<ldakpop>/bld.ldak.hapmap.<ldakpop>.tagging`). `NA` = use the copy staged in `resdir` by `download_sumher_tagging`.', Example = '`NA`'),
+  list(Parameter = '`sumher_ldak`', Description = 'Path to the LDAK executable. `NA` = use the pinned binary staged in `resdir` by `download_ldak`.', Example = '`NA`'),
+  list(Parameter = '`sumher_cutoff`', Description = 'Minimum predictor-filtering threshold passed to LDAK', Example = '`0.01`'),
+  list(Parameter = '`sumher_max_missing`', Description = 'Maximum allowed missingness per predictor', Example = '`0.2`'),
+  list(Parameter = '`sumher_threads`', Description = 'Threads for the LDAK run', Example = '`1`')
+)
+
+df <- do.call(rbind, lapply(params, as.data.frame, stringsAsFactors = FALSE))
+kable(df, format = 'markdown')
+```
+
+</details>
+
+<details><summary>**View effector-gene prioritisation parameters**</summary>
+
+`credset_coding_annot` requires `finemap: T`; `pops` requires `magma_gene: T`; `caldera` requires `pops: T` and `finemap: T`. References default to the copies staged in `resdir`.
+
+```{r, eval=T, echo=F, results='asis'}
+params <- list(
+  list(Parameter = '`alphamissense_hg19`', Description = 'AlphaMissense GRCh37 precomputed scores. `NA` = use the copy staged in `resdir` by `download_alphamissense`.', Example = '`NA`'),
+  list(Parameter = '`csq_gff3`', Description = 'Ensembl GRCh37 GFF3 annotation for BCFtools/csq. `NA` = use the staged copy.', Example = '`NA`'),
+  list(Parameter = '`csq_fasta`', Description = 'Reference FASTA for BCFtools/csq. `NA` = use the staged copy.', Example = '`NA`'),
+  list(Parameter = '`credset_coding_pip_thresh`', Description = 'Minimum PIP for a credible-set variant to be coding-annotated', Example = '`0.1`'),
+  list(Parameter = '`pops_repo`', Description = 'PoPS code repository. `NA` = use the copy staged in `resdir` by `download_pops`.', Example = '`NA`'),
+  list(Parameter = '`pops_features`', Description = 'PoPS gene-feature matrix. `NA` = use the staged copy.', Example = '`NA`'),
+  list(Parameter = '`pops_gene_annot`', Description = 'PoPS gene annotation file. `NA` = use the staged copy.', Example = '`NA`'),
+  list(Parameter = '`caldera_repo`', Description = 'CALDERA code + pretrained model. `NA` = use the copy staged in `resdir` by `download_caldera`.', Example = '`NA`')
+)
+
+df <- do.call(rbind, lapply(params, as.data.frame, stringsAsFactors = FALSE))
+kable(df, format = 'markdown')
+```
+
+</details>
+
+<details><summary>**View MAGMA gene-set x tissue interaction parameters**</summary>
+
+`magma_interaction` is a nested mapping (not a `T`/`F` toggle). Set `enabled: true` to run it.
+
+```{r, eval=T, echo=F, results='asis'}
+params <- list(
+  list(Parameter = '`enabled`', Description = 'Run the gene-set x tissue interaction analysis', Example = '`true`'),
+  list(Parameter = '`min_set_size`', Description = 'Minimum genes per set to be tested (MAGMA interaction floor is 25)', Example = '`100`'),
+  list(Parameter = '`fdr_threshold`', Description = 'BH-FDR threshold for retained interactions', Example = '`0.05`'),
+  list(Parameter = '`n_cores`', Description = 'Parallel workers for the per-set MAGMA loop', Example = '`1`'),
+  list(Parameter = '`tmpdir`', Description = "Temp workspace root (`auto` -> /dev/shm if writable; point at node-local disk to avoid shared-FS I/O contention when `n_cores > 1`)", Example = '`auto`'),
+  list(Parameter = '`followup_p_threshold`', Description = 'Rows with `p_interaction` below this trigger the top-25% and outlier-removed follow-up tests', Example = '`1.0e-4`'),
+  list(Parameter = '`bias_flag_p_threshold`', Description = 'Per-tissue p-value used to flag bias-suspect sets', Example = '`1.0e-3`'),
+  list(Parameter = '`bias_flag_min_tissues`', Description = 'A set is flagged bias-suspect if at least this many tissues fall below `bias_flag_p_threshold`', Example = '`5`')
 )
 
 df <- do.call(rbind, lapply(params, as.data.frame, stringsAsFactors = FALSE))
@@ -286,6 +403,44 @@ ADHD06 data/munged/ADHD06.sumstats.gz EUR NA NA NA NA NA "ADHD" Psychiatric
 SCHI04 data/munged/SCHI04.sumstats.gz EUR NA NA NA NA NA "Schizophrenia" Psychiatric
 T2D12  data/munged/T2D12.sumstats.gz  EUR NA NA NA NA NA "Type 2 diabetes" Metabolic
 ```
+
+***
+
+## Within-primary-list rG (optional) {#gencor-within}
+
+If you want bivariate LDSC rG **among the primary GWAS you submitted** (e.g. how correlated your ALS GWAS is with your Parkinson's GWAS), set `gencor_within_gwas_list: T` in the config. This is independent of `gencor_gwas_list` — either or both can be enabled in the same run.
+
+Requirements:
+
+- `ldsc: T` (LDSC heritability must be enabled — rG relies on it).
+- At least two EUR primaries in `gwas_list`. Self-pairs and non-EUR primaries are skipped automatically; a single-EUR-primary run produces a header-only results file cleanly.
+
+The pipeline reuses each primary's `.cleaned.munged.mergealleles.sumstats.gz` (produced by the GWAS-QC step) and runs `ldsc.py --rg` for every unique pair, so no extra preprocessing is required. Results appear under `results/{gwas}/gencor_within/{gwas}_gencor_within_res.csv` and are packaged into the bundle at `gwas_qc$ldsc_gencor_within_dat`. The Shiny explorer renders them as an N×N heatmap under a new sub-tab of **SNP-h² & rG → Genetic correlation (rG) → Within primary GWAS list** on multi-GWAS bundles.
+
+***
+
+## Pathway enrichment (optional) {#pathway}
+
+Point the pipeline at a directory of MSigDB-style `.gmt` files (Entrez IDs) to run pathway enrichment via MAGMA and/or non-directional TWAS-GSEA. Nothing is downloaded — the `.gmt` files must be provided by the user.
+
+```yaml
+pathway_gmt_dir: data/msigdb    # directory of *.gmt files (Entrez IDs)
+magma_pathway: T                # MAGMA gene-set analysis
+twas_gsea_pathway: T            # non-directional TWAS-GSEA
+```
+
+The pipeline globs `*.gmt` in `pathway_gmt_dir` at parse time; each file drives one fan-out target per method. `magma_pathway` requires `magma_gene: T`; `twas_gsea_pathway` requires at least one TWAS panel (`twas_panel_fusion: T` or `twas_panel_psychencode: T`). Both require `pathway_gmt_dir` to be set — the pipeline aborts at startup otherwise.
+
+TWAS-GSEA needs gene symbols, but MSigDB Entrez `.gmt`s are keyed on numeric IDs, so the pipeline auto-converts each file using the shipped `NCBI37.3.gene.loc` (Entrez ↔ Symbol) map. The converted copies live under `{outdir}/results/pathway_gmts/` and the user's directory is never modified.
+
+**FDR is pooled across every gene set in every gmt file** (and across TWAS panels for the TWAS-GSEA side) — the reported `P.FDR` in the results table therefore reflects the full multiple-testing burden of the pathway pass.
+
+Results:
+
+- `results/{gwas}/magma/pathway/{gmt}/magma_pathway.clean.csv` — one row per gene set, cols `Name, NGENES, BETA, SE, P`.
+- `results/{gwas}/twas/pathway/{gmt}/twas_gsea_pathway_nondir_{weight}.clean.csv` — one row per gene set × TWAS panel, cols `Name, N, Estimate, SE, Z, P`.
+
+In the bundle these are surfaced pooled + FDR-adjusted at `tx$pathway$magma` and `tx$pathway$twas_gsea` (see the block-tree below). The Shiny explorer renders them under a new **Pathway** sub-tab of **Enrichment Analysis**, mirroring the DrugTargetor Drug view (Single-GWAS + Multi-GWAS sub-tabs, one method-specific table each).
 
 ***
 
@@ -419,9 +574,13 @@ Below are the main output files you can request, grouped by analysis. Replace `{
 | Analysis | Target file |
 |----------|------------|
 | LD clumping | `{outdir}/results/{gwas}/clump/{gwas}.GW.clump.clean.csv` |
-| GCTA-COJO | `{outdir}/results/{gwas}/cojo/{gwas}.GW.cojo.clean.csv` |
+| COJO (Manc-COJO) | `{outdir}/results/{gwas}/manc_cojo/{gwas}.GW.manc_cojo.clean.csv` |
+| COJO (GCTA, when `cojo: T`) | `{outdir}/results/{gwas}/cojo/{gwas}.GW.cojo.clean.csv` |
 | Fine-mapping | `{outdir}/results/{gwas}/finemap/{gwas}.GW.finemap.L1.csv` |
 | LDSC | `{outdir}/results/{gwas}/ldsc/{gwas}_ldsc_res.log` |
+| SBayesRC | `{outdir}/results/{gwas}/sbayesrc/{gwas}.GW.sbayesrc.clean.csv` |
+| SBayesRC (R package) | `{outdir}/results/{gwas}/sbayesrc_r/{gwas}.GW.sbayesrc_r.clean.csv` |
+| SumHer | `{outdir}/results/{gwas}/sumher/{gwas}.sumher.clean.csv` |
 
 </details>
 
@@ -478,14 +637,39 @@ The pipeline organises intermediate outputs by GWAS within the specified output 
         {gwas}.manhattan_data.rds              # Raw filtered variants (used
                                                #   by the Shiny app to rebuild
                                                #   the Manhattan interactively)
+        {gwas}.cleaned.removed.gz              # QC-removed variants with P below
+                                               #   removed_p_thresh (original user-build
+                                               #   SNP/CHR/BP/P + removal reason)
+        {gwas}.cleaned.manhattan_raw.rds       # Raw-input (pre-reference) thinned
+                                               #   Manhattan data, with a removed
+                                               #   flag + reason per variant
+        {gwas}.lost_signals.rds                # Summary of removed genome-wide
+                                               #   significant signals (counts by
+                                               #   reason + approximate loci)
       clump/               # LD clumping results
-      cojo/                # GCTA-COJO results
-      finemap/             # SuSiE fine-mapping results
-      ldsc/                # LD score regression results (incl. gencor)
+      manc_cojo/           # Manc-COJO results (the COJO method used)
+      cojo/                # GCTA-COJO results (only when cojo: T)
+      finemap/             # SuSiE fine-mapping results; also credible-set coding
+                           #   annotation (only when credset_coding_annot: T)
+      pops/                # PoPS effector-gene prioritisation (only when pops: T)
+      caldera/             # CALDERA effector-gene results (only when caldera: T)
+      ldsc/                # LD score regression results
+      sbayesrc/            # SBayesRC SNP-h2 + polygenicity (only when sbayesrc: T)
+      sbayesrc_r/          # SBayesRC (R package) SNP-h2 + polygenicity (only when sbayesrc_r: T)
+      sumher/              # LDAK SumHer SNP-h2 (only when sumher: T)
+      gencor/              # Bivariate LDSC vs gencor_gwas_list (reference panel)
+      gencor_within/       # Bivariate LDSC among primaries in gwas_list;
+                           #   only when gencor_within_gwas_list: T
       magma/               # MAGMA gene-level and enrichment results
+        pathway/{gmt}/     # MAGMA pathway enrichment (one dir per user gmt);
+                           #   only when magma_pathway: T
+        interaction/       # MAGMA gene-set x tissue interaction;
+                           #   only when magma_interaction.enabled: true
       twas/                # TWAS results (combined across panels)
         conditional/       # Conditional TWAS results
         cmap/              # TWAS-GSEA CMAP results
+        pathway/{gmt}/     # TWAS-GSEA pathway enrichment (one dir per user
+                           #   gmt); only when twas_gsea_pathway: T
       smr/                 # SMR results by panel
         psychencode/
         metabrain/
@@ -504,6 +688,10 @@ The pipeline organises intermediate outputs by GWAS within the specified output 
       configuration/
         config.rds
         gwas_list.rds
+      writeup/             # Auto-generated DRAFT write-up (check before use)
+        methods.md         #   methods paragraph per analysis that ran
+        {gwas}/results.md  #   descriptive results per GWAS
+        references.bib     #   cited tools/datasets (+ references.ris)
     bundle.tar.gz          # `package/` tarballed — the portable output the
                            #   Shiny app loads via "Choose a bundle"
 ```
@@ -549,9 +737,20 @@ The per-GWAS blocks (accessed as `gd_read(gd, "<gwas>", "<block>")`) are organis
                                 #   $table has one row per secondary trait
                                 #   with rg, rg_se, rg_p, rg_p_fdr, n_snps
                                 #   + any extra columns from the list file
+    ldsc_gencor_within_dat      # NULL unless gencor_within_gwas_list: T;
+                                #   $table has one row per OTHER primary
+                                #   in the bundle (rg, rg_se, rg_p,
+                                #   rg_p_fdr, n_snps, gcov_int)
     manhattan_data              # list(data, offsets, indexes, p_threshold)
                                 #   consumed by the Shiny app's modifiable
                                 #   Manhattan tab; NULL for old bundles
+    manhattan_raw               # raw-input (pre-reference) thinned Manhattan
+                                #   data with a removed flag + reason per
+                                #   variant; NULL for old bundles / no CHR:BP
+    lost_signals                # removed genome-wide significant variants:
+                                #   counts by reason + ~1 Mb loci (each flagged
+                                #   as a lost signal when no retained variant
+                                #   there reaches significance); NULL for old bundles
     maf_plot_base64             # base64-encoded MAF plot PNG, or NULL
     qq_plot_base64              # base64-encoded QQ plot PNG, or NULL
     manhattan_plot_*_base64     # legacy base64 Manhattan PNGs (kept for
@@ -591,14 +790,34 @@ The per-GWAS blocks (accessed as `gd_read(gd, "<gwas>", "<block>")`) are organis
                                 # twas_gsea_drugtargetor: T
       twas_gsea_nondir          # non-directional; NULL unless
                                 # twas_gsea_drugtargetor_nondirectional: T
-    atc/                        # ATC-class aggregations of the same four
-      magma                     # sources (same gating flags as tx$drug)
-      gcsc
+    atc/                        # Per-drug Wilcoxon ATC aggregations,
+      magma                     # same gating flags as
+      gcsc                      # tx$drug.
       twas_gsea
       twas_gsea_nondir
+    atc_gls                     # NULL unless drug_targetor_atc_gls: T.
+                                # TWAS-GSEA VIF-OLS (CAMERA-style) + GLS (DRUGSETS-style):
+                                # coefficient + 95% CI per (panel x Level x class);
+                                # directional.
+    atc_gls_magma               # NULL unless magma_drugtargetor_gls: T.
+                                # MAGMA VIF-OLS (CAMERA-style) + GLS (DRUGSETS-style):
+                                # coefficient per Level x class; non-directional, genome-wide.
+    evidence                    # NULL unless twas_gsea_drugtargetor: T.
+                                # Per-gene evidence for drug & ATC drill-down:
+                                # $drug, $class (membership, TWAS Z, contribution,
+                                # source/activity provenance), $drug_summary,
+                                # $class_summary (modelled-vs-total coverage).
     cmap/                       # NULL unless twas_gsea_cmap: T
       drug                      # per-signature x panel results
       moa                       # per-MOA enrichment
+    pathway/                    # User-supplied .gmt pathway enrichment
+      magma                     # data.frame; NULL unless magma_pathway: T
+                                #   cols: Name, Gmt, N Genes, BETA, SE, P,
+                                #   P.FDR (pooled across every gmt)
+      twas_gsea                 # data.frame; NULL unless twas_gsea_pathway: T
+                                #   cols: Name, Panel, Gmt, N, Estimate, SE,
+                                #   Z, P, P.FDR (pooled across every gmt
+                                #   AND every TWAS panel)
 
   tissue/                       # Tissue enrichment
     specific/                   # NULL unless tissue_magma: T
@@ -656,11 +875,50 @@ shiny::runApp("shiny_apps/output_explorer_embed/")
 
 The Shiny app provides interactive tabs for exploring:
 
-- **Data Input & GWAS QC** - Summary statistic quality metrics
+- **Data Input & GWAS QC** - Summary statistic quality metrics, plus a **Removed Variants** sub-tab showing an unfiltered (raw-input) Manhattan with QC-removed variants highlighted by reason, a table of variants removed per reason (total and the subset with p < 5e-8), and any genome-wide-significant signals lost during QC
+- **SNP-h² & rG** - LDSC heritability (h²) and genetic correlation (rG). The rG sub-tab shows a forest plot against the reference panel (`gencor_gwas_list`) and, on multi-GWAS bundles with `gencor_within_gwas_list: T`, an N×N heatmap of pairwise rG among the primary GWAS.
 - **SNP Associations** - Clumping and fine-mapping results
 - **Molecular Associations** - TWAS, SMR, MAGMA, and PWAS gene-level results
-- **Enrichment** - Drug enrichment and tissue enrichment results
+- **Enrichment** - Drug enrichment (Drug Targetor), tissue enrichment, CMap, and — when `magma_pathway: T` and/or `twas_gsea_pathway: T` — a **Pathway** sub-tab with MAGMA and TWAS-GSEA tables sorted by pooled FDR.
 - **Configuration** - Pipeline settings used for the analysis
+- **References** - citations for the software and datasets used, plus a **Draft write-up** panel to download the auto-generated methods, results and reference list (see below)
+
+***
+
+## Automated draft write-up
+
+Each run also produces a **draft methods section, a descriptive results section and a
+matching reference list**, generated from the run's resolved configuration, recorded
+software/reference versions and result objects — i.e. a description of *what actually ran*.
+
+> **These are drafts, not finished text.** They save you re-deriving tool versions,
+> parameters, test counts and significant-result counts by hand, but you must read, check
+> and edit them before using them in a paper. Every file opens with a banner saying so.
+
+**Where to get them.** Download them from the **References** tab of the Output Viewer
+("Draft write-up": Methods `.md`, References `.bib`, and an all-files `.tar.gz`), or read
+them straight from the bundle under `package/writeup/` (`methods.md`,
+`{gwas}/results.md`, `references.bib`, `references.ris`).
+
+**What the numbers mean.**
+
+- *Significant* means the stored Benjamini–Hochberg FDR-adjusted p-value (`P.FDR`) is below
+  0.05 — the same column and threshold the Output Viewer applies, so the counts reconcile
+  with the viewer. For TWAS/PWAS/SMR the text also reports how many FDR-significant features
+  were colocalised (FUSION) or HEIDI-supported (SMR), matching the viewer's "high-confidence"
+  counts.
+- Fine-mapping has no p-value: "significant" means a 95% credible set was resolved.
+- Heritability (LDSC / SBayesRC / SumHer) has no significance test — the estimate and its
+  uncertainty are reported, and the methods differ in model so are not expected to agree.
+- Analyses that were switched off are omitted (never "not performed"); analyses that were
+  requested but produced no output for any GWAS are listed in a *Reconciliation — check
+  before use* footer with the likely reason.
+
+**Known limitations.** The text contains `[CITE: GenoDisc paper]` placeholders to fill in;
+a few `references.bib` entries are flagged `% VERIFY`; MAGMA/SMR versions are read from the
+staged binaries; and the results text is deliberately descriptive — it reports counts and top
+hits only, with no interpretation or causal/novelty claims, which you add yourself. See
+`pipeline/docs/automated_writeup.md` for the full description and the maintainer notes.
 
 ***
 

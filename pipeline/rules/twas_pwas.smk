@@ -6,20 +6,49 @@
 # Run TWAS
 ###
 
-# Per-chromosome memory ceiling for run_twas: observed peak RSS × ~1.3,
-# rounded up to the next GB. Baseline was job k1642468_20260729_134415, where
-# max RSS scaled strongly with chromosome (bigger chr = more reference SNPs =
-# bigger genotype matrix held in memory).
-def get_run_twas_mem_mb(wildcards):
-    return {
-        "1":  15000, "2":  16000, "3":  13000, "4":  13000, "5":  12000,
-        "6":  12000, "7":  12000, "8":  11000, "9":   8000, "10": 10000,
-        "11": 10000, "12": 10000, "13":  7000, "14":  6000, "15":  6000,
-        "16":  6000, "17":  6000, "18":  6000, "19":  5000, "20":  5000,
-        "21":  4000, "22":  4000,
-    }[str(wildcards.chr)]
+# Per-chromosome memory ceiling for run_twas: FUSION holds the per-chromosome LD
+# reference genotype matrix in memory, so peak RSS scales with the number of
+# reference SNPs (bigger chr = more memory). Only PsychENCODE now loads the full
+# dense 1KG+HGDP panel (~600k-1M SNPs/chr) - every other panel uses the
+# HapMap3-restricted reference (~45k SNPs/chr; see _twas_ref_prefix), which needs
+# only a few GB. The dense baseline below is ~2x the limits tuned on job
+# k1642468_20260729_134415 (the old 1KG-panel limits OOM-killed FUSION on the dense
+# panel). Scales with `attempt` so a job that still OOMs is retried with more memory.
+def get_run_twas_mem_mb(wildcards, attempt):
+    if wildcards.weights in ("psychencode", "CMC.BRAIN.HERV"):
+        base = {
+            "1":  30000, "2":  32000, "3":  26000, "4":  26000, "5":  24000,
+            "6":  24000, "7":  24000, "8":  22000, "9":  16000, "10": 20000,
+            "11": 20000, "12": 20000, "13": 14000, "14": 12000, "15": 12000,
+            "16": 12000, "17": 12000, "18": 12000, "19": 10000, "20": 10000,
+            "21":  8000, "22":  8000,
+        }[str(wildcards.chr)]
+    else:
+        base = 8000
+    return base * attempt
 
 # run twas
+# GWAS population (gnomAD super-pop code) -> selects the ancestry-matched LD
+# reference. The FUSION weight panels stay EUR-trained, so non-EUR TWAS/PWAS is a
+# cross-ancestry approximation (COLOC is suppressed downstream in packaging).
+def _pop(w):
+    return gwas_list_df.loc[gwas_list_df['name'] == "{}".format(w.gwas), 'population'].iloc[0]
+
+# FUSION LD-reference prefix (--ref_ld_chr). Both references are MAF-filtered per
+# population (built by prep_1kg.R) so monomorphic-in-population weight SNPs don't
+# break FUSION's LD computation. PsychENCODE weights span SNPs beyond HapMap3, so it
+# uses the MAF-filtered dense panel ('.fusion.'); every other panel references only
+# HapMap3 SNPs, so it uses the HapMap3-restricted copy ('.hm3.') - result-identical
+# but far smaller to load.
+def _twas_ref_prefix(w):
+    base = "{}/data/1kg_hgdp/1KG.Phase3.{}.MAF_001".format(resdir, _pop(w))
+    # PsychENCODE and the HERV panel were trained on a full 1000G reference (not
+    # HapMap3-restricted), so they need the dense '.fusion.' reference or ~80% of
+    # their weight SNPs would be dropped (verified: hm3 retains ~0.2). Every other
+    # panel (incl. the fetal-brain gene panel, which is HapMap3-based) uses '.hm3.'.
+    dense = w.weights in ("psychencode", "CMC.BRAIN.HERV")
+    return base + (".fusion.chr" if dense else ".hm3.chr")
+
 rule run_twas:
   resources:
     mem_mb=get_run_twas_mem_mb
@@ -30,6 +59,8 @@ rule run_twas:
     rules.install_plink2R.output,
     rules.prep_1kg.output,
     rules.format_psychencode.output if config["twas_panel_psychencode"] == "T" else [],
+    rules.prep_fetal_brain_weights.output if config["twas_panel_fetal_brain"] == "T" else [],
+    rules.prep_herv_weights.output if config["twas_panel_herv"] == "T" else [],
     rules.update_gtex_coord_all_panel.input,
     rules.insert_n_nongtex_all_panel.input,
   output:
@@ -39,7 +70,8 @@ rule run_twas:
   conda:
     "../envs/main.yaml"
   params:
-    resdir=resdir
+    resdir=resdir,
+    ref_prefix=_twas_ref_prefix
   log:
     "{outdir}/logs/run_twas-{gwas}-{weights}-chr{chr}.log"
   shell:
@@ -47,7 +79,7 @@ rule run_twas:
     --sumstats {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.munged.sumstats.gz \
     --weights {params.resdir}/data/fusion_snp_weights/{wildcards.weights}/{wildcards.weights}.pos \
     --weights_dir {params.resdir}/data/fusion_snp_weights/{wildcards.weights} \
-    --ref_ld_chr {params.resdir}/data/1kg/1KG.Phase3.EUR.MAF_001.chr \
+    --ref_ld_chr {params.ref_prefix} \
     --out {output} \
     --chr {wildcards.chr} \
     --coloc_P 1e-3 \
@@ -115,7 +147,8 @@ rule run_conditional:
   conda:
     "../envs/main.yaml"
   params:
-    resdir=resdir
+    resdir=resdir,
+    population=_pop
   log:
     "{outdir}/logs/run_conditional-{gwas}-chr{chr}.log"
   shell:
@@ -123,7 +156,7 @@ rule run_conditional:
       --input {outdir}/results/{wildcards.gwas}/twas/{wildcards.gwas}_twas_GW_clean_sig.txt \
       --sumstats {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.munged.sumstats.gz \
       --report \
-      --ref_ld_chr {params.resdir}/data/1kg/1KG.Phase3.EUR.MAF_001.chr \
+      --ref_ld_chr {params.resdir}/data/1kg_hgdp/1KG.Phase3.{params.population}.MAF_001.fusion.chr \
       --out {outdir}/results/{wildcards.gwas}/twas/conditional/{wildcards.gwas}_twas_conditional_chr{wildcards.chr} \
       --chr {wildcards.chr} \
       --save_loci \
@@ -161,7 +194,7 @@ rule process_conditional:
 
 # Run twas using ROSMAP SNP-weights
 rule run_rosmap_pwas:
-  resources: mem_mb=20000
+  resources: mem_mb=lambda wildcards, attempt: 8000 * attempt
   input:
     sumstats="{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.munged.sumstats.gz",
     neff_txt="{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.munged.median_N.txt",
@@ -176,7 +209,8 @@ rule run_rosmap_pwas:
   conda:
     "../envs/main.yaml"
   params:
-    resdir=resdir
+    resdir=resdir,
+    population=_pop
   log:
     "{outdir}/logs/run_rosmap_pwas-{gwas}-chr{chr}.log"
   shell:
@@ -184,7 +218,7 @@ rule run_rosmap_pwas:
     --sumstats {input.sumstats} \
     --weights {params.resdir}/data/rosmap_twas/ROSMAP.n376.fusion.WEIGHTS/train_weights_withN.pos \
     --weights_dir {params.resdir}/data/rosmap_twas/ROSMAP.n376.fusion.WEIGHTS \
-    --ref_ld_chr {params.resdir}/data/1kg/1KG.Phase3.EUR.MAF_001.chr \
+    --ref_ld_chr {params.resdir}/data/1kg_hgdp/1KG.Phase3.{params.population}.MAF_001.hm3.chr \
     --out {output} \
     --chr {wildcards.chr} \
     --coloc_P 5e-2 \
@@ -198,7 +232,7 @@ rule rosmap_pwas_all_chr:
 
 # Run twas using Banner SNP-weights
 rule run_banner_pwas:
-  resources: mem_mb=20000
+  resources: mem_mb=lambda wildcards, attempt: 8000 * attempt
   input:
     sumstats="{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.munged.sumstats.gz",
     neff_txt="{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.munged.median_N.txt",
@@ -213,7 +247,8 @@ rule run_banner_pwas:
   conda:
     "../envs/main.yaml"
   params:
-    resdir=resdir
+    resdir=resdir,
+    population=_pop
   log:
     "{outdir}/logs/run_banner_pwas-{gwas}-chr{chr}.log"
   shell:
@@ -221,7 +256,7 @@ rule run_banner_pwas:
     --sumstats {input.sumstats} \
     --weights {params.resdir}/data/banner_twas/Banner.n152.fusion.WEIGHTS/train_weights_withN.pos \
     --weights_dir {params.resdir}/data/banner_twas/Banner.n152.fusion.WEIGHTS \
-    --ref_ld_chr {params.resdir}/data/1kg/1KG.Phase3.EUR.MAF_001.chr \
+    --ref_ld_chr {params.resdir}/data/1kg_hgdp/1KG.Phase3.{params.population}.MAF_001.hm3.chr \
     --out {output} \
     --chr {wildcards.chr} \
     --coloc_P 5e-2 \
@@ -240,7 +275,7 @@ rule banner_pwas_all_chr:
 # Run TWAS-GSEA-fast.R against the precomputed cor matrix.
 rule run_twas_gsea_drug_targetor:
   wildcard_constraints:
-    weight="(?!nondir_).+"
+    weight="(?!nondir_)(?!atc_).+"
   resources:
     mem_mb=50000,
     cpus=5
@@ -250,7 +285,12 @@ rule run_twas_gsea_drug_targetor:
     rules.format_drug_targetor_for_twas_gsea.output,
     f"{resdir}/data/predicted_expression/{{weight}}/Reference_Expression/{{weight}}.CorMat.RDS"
   output:
-    touch("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_{weight}.done")
+    touch("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_{weight}.done"),
+    # Drug-drug correlation of the per-drug statistics (cov2cor(Z_wh'Z_wh)), a
+    # byproduct of this run (no extra TWAS pass), consumed by the drug-level GLS
+    # (format_twas_gsea_drug_targetor_gls_results). Requires the engine's
+    # --drug_corr_out flag (install_twas_gsea pin must include it).
+    corr="{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_{weight}.drugcorr.rds"
   benchmark:
     "{outdir}/benchmarks/run_twas_gsea_drug_targetor_{gwas}_{weight}.tsv"
   conda:
@@ -270,6 +310,7 @@ rule run_twas_gsea_drug_targetor:
       --use_alt_id ID \
       --min_Ngenes 2 \
       --directional T \
+      --drug_corr_out {output.corr} \
       --output {outdir}/results/{wildcards.gwas}/twas/drugtargetor/twas_gsea_drugtargetor_{wildcards.weight} > {log} 2>&1"
 
 # Format the output
@@ -280,7 +321,8 @@ rule format_twas_gsea_drugtargetor_results:
     "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_{weight}.done",
     rules.download_atc.output
   output:
-    "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_{weight}_res_atc_res.csv"
+    expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_{weight}_res_atc_{lv}_res.csv",
+           lv=["l2", "l3", "l4"], allow_missing=True)
   benchmark:
     "{outdir}/benchmarks/format_twas_gsea_drugtargetor_results_{gwas}_{weight}.tsv"
   conda:
@@ -297,7 +339,7 @@ rule format_twas_gsea_drugtargetor_results:
 
 rule format_twas_gsea_drugtargetor_results_all_panel:
     input:
-      lambda w: expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_{weight}_res_atc_res.csv", gwas=w.gwas, batch=range(1, 11), weight=weights_nosplice, outdir={outdir})
+      lambda w: expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_{weight}_res_atc_{lv}_res.csv", gwas=w.gwas, batch=range(1, 11), lv=["l2", "l3", "l4"], weight=weights_nosplice, outdir={outdir})
     output:
       touch("{outdir}/results/{gwas}/checks/format_twas_gsea_drugtargetor_results_all_panel.done")
 
@@ -347,7 +389,8 @@ rule format_twas_gsea_drugtargetor_nondirectional_results:
     "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_nondir_{weight}.done",
     rules.download_atc.output
   output:
-    "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_nondir_{weight}_res_atc_res.csv"
+    expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_nondir_{weight}_res_atc_{lv}_res.csv",
+           lv=["l2", "l3", "l4"], allow_missing=True)
   benchmark:
     "{outdir}/benchmarks/format_twas_gsea_drugtargetor_nondirectional_results_{gwas}_{weight}.tsv"
   conda:
@@ -365,9 +408,199 @@ rule format_twas_gsea_drugtargetor_nondirectional_results:
 
 rule format_twas_gsea_drugtargetor_nondirectional_results_all_panel:
     input:
-      lambda w: expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_nondir_{weight}_res_atc_res.csv", gwas=w.gwas, weight=weights_nosplice, outdir={outdir})
+      lambda w: expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_nondir_{weight}_res_atc_{lv}_res.csv", gwas=w.gwas, lv=["l2", "l3", "l4"], weight=weights_nosplice, outdir={outdir})
     output:
       touch("{outdir}/results/{gwas}/checks/format_twas_gsea_drugtargetor_nondirectional_results_all_panel.done")
+
+# Per-gene evidence behind the drug/ATC enrichments (membership x TWAS Z x provenance),
+# for the Shiny drill-down. Gated (via report.smk) by twas_gsea_drugtargetor.
+rule run_drug_targetor_gene_evidence:
+  wildcard_constraints:
+    weight="(?!nondir_)(?!atc_).+"
+  resources:
+    mem_mb=8000,
+    cpus=1
+  input:
+    "{outdir}/results/{gwas}/twas/{gwas}_twas_{weight}_GW_clean.txt.gz",
+    rules.download_drug_targetor.output,
+    rules.download_magma_gene_loc.output
+  output:
+    "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_evidence_{weight}.rds"
+  benchmark:
+    "{outdir}/benchmarks/run_drug_targetor_gene_evidence_{gwas}_{weight}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir
+  log:
+    "{outdir}/logs/run_drug_targetor_gene_evidence-{gwas}-{weight}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/drug_targetor_gene_evidence.R --pipeline_dir {workflow.basedir} \
+      --gwas {wildcards.gwas} \
+      --panel {wildcards.weight} \
+      --resdir {params.resdir} \
+      --outdir {outdir} > {log} 2>&1"
+
+rule drug_targetor_gene_evidence_all_panel:
+    input:
+      lambda w: expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_evidence_{weight}.rds", gwas=w.gwas, weight=weights_nosplice, outdir={outdir})
+    output:
+      touch("{outdir}/results/{gwas}/checks/drug_targetor_gene_evidence_all_panel.done")
+
+# Drug-level GLS ATC enrichment (DRUGSETS-style): a valid, directional, drug-level
+# test (same question as the legacy Wilcoxon). Uses the per-drug T + the drug-drug
+# correlation dumped by run_twas_gsea_drug_targetor (.drugcorr.rds; no extra TWAS
+# pass). Gated (via report.smk) by drug_targetor_atc_gls. One run emits all levels.
+rule format_twas_gsea_drug_targetor_gls_results:
+  wildcard_constraints:
+    weight="(?!nondir_)(?!atc_).+"
+  input:
+    "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_{weight}.drugcorr.rds",
+    "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_{weight}_res_atc_l3_res.csv",
+    rules.download_atc.output
+  output:
+    l2="{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_gls_l2_{weight}_res.csv",
+    l3="{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_gls_l3_{weight}_res.csv",
+    l4="{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_gls_l4_{weight}_res.csv"
+  benchmark:
+    "{outdir}/benchmarks/format_twas_gsea_drug_targetor_gls_results_{gwas}_{weight}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    config_file=config['config_file']
+  log:
+    "{outdir}/logs/format_twas_gsea_drug_targetor_gls_results-{gwas}-{weight}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/format_twas_gsea_drugtargetor_gls_results.R --pipeline_dir {workflow.basedir} \
+    --twas {wildcards.gwas} \
+    --panel {wildcards.weight} \
+    --config_file {params.config_file} > {log} 2>&1"
+
+rule format_twas_gsea_drug_targetor_gls_results_all_panel:
+    input:
+      lambda w: expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_gls_{level}_{weight}_res.csv", gwas=w.gwas, level=["l2","l3","l4"], weight=weights_nosplice, outdir={outdir})
+    output:
+      touch("{outdir}/results/{gwas}/checks/format_twas_gsea_drug_targetor_gls_results_all_panel.done")
+
+# VIF-OLS ATC enrichment (CAMERA-style; the recommended drug-level test). Same inputs as
+# the GLS above (drugcorr.rds + per-drug clean stats), gated by the same drug_targetor_atc_gls flag.
+rule format_twas_gsea_drug_targetor_vif_results:
+  wildcard_constraints:
+    weight="(?!nondir_)(?!atc_).+"
+  input:
+    "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_{weight}.drugcorr.rds",
+    "{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_{weight}_res_atc_l3_res.csv",
+    rules.download_atc.output
+  output:
+    l2="{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_vif_l2_{weight}_res.csv",
+    l3="{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_vif_l3_{weight}_res.csv",
+    l4="{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_vif_l4_{weight}_res.csv"
+  benchmark:
+    "{outdir}/benchmarks/format_twas_gsea_drug_targetor_vif_results_{gwas}_{weight}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    config_file=config['config_file']
+  log:
+    "{outdir}/logs/format_twas_gsea_drug_targetor_vif_results-{gwas}-{weight}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/format_twas_gsea_drugtargetor_vif_results.R --pipeline_dir {workflow.basedir} \
+    --twas {wildcards.gwas} \
+    --panel {wildcards.weight} \
+    --config_file {params.config_file} > {log} 2>&1"
+
+rule format_twas_gsea_drug_targetor_vif_results_all_panel:
+    input:
+      lambda w: expand("{outdir}/results/{gwas}/twas/drugtargetor/twas_gsea_drugtargetor_vif_{level}_{weight}_res.csv", gwas=w.gwas, level=["l2","l3","l4"], weight=weights_nosplice, outdir={outdir})
+    output:
+      touch("{outdir}/results/{gwas}/checks/format_twas_gsea_drug_targetor_vif_results_all_panel.done")
+
+# -------------------------------------------------------------------------
+# Pathway (MSigDB-style .gmt) TWAS-GSEA — non-directional. Mirrors
+# run_twas_gsea_drug_targetor_nondirectional above, iterated over every
+# *.gmt in pathway_gmt_dir. User's .gmt files are Entrez-keyed; the
+# convert_pathway_gmt rule below produces a symbol-keyed copy under
+# {outdir}/results/pathway_gmts/ that TWAS-GSEA can use directly.
+# -------------------------------------------------------------------------
+
+rule convert_pathway_gmt:
+  # Per-gmt Entrez -> Symbol conversion. Runs once per gmt (no {gwas}
+  # wildcard); outputs land under the run outdir, not the user's gmt dir.
+  input:
+    lambda w: os.path.join(pathway_gmt_dir_val, f"{w.gmt}.gmt")
+  output:
+    "{outdir}/results/pathway_gmts/{gmt}_symbols.gmt"
+  benchmark:
+    "{outdir}/benchmarks/convert_pathway_gmt_{gmt}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir
+  log:
+    "{outdir}/logs/convert_pathway_gmt-{gmt}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/convert_gmt_entrez_to_symbol.R \
+      {input} {output} {params.resdir}/data/magma/NCBI37.3.gene.loc > {log} 2>&1"
+
+rule twas_gsea_pathway_nondirectional:
+  # Each gmt gets its own sub-directory so the (weight, gmt) pair in the
+  # filename doesn't force wildcard-splitting on the shared "_" separator
+  # (weight values contain underscores, e.g. "Whole_Blood").
+  resources:
+    mem_mb=50000,
+    cpus=5
+  input:
+    rules.install_twas_gsea.output,
+    "{outdir}/results/{gwas}/twas/{gwas}_twas_{weight}_GW_clean.txt.gz",
+    "{outdir}/results/pathway_gmts/{gmt}_symbols.gmt",
+    f"{resdir}/data/predicted_expression/{{weight}}/Reference_Expression/{{weight}}.CorMat.RDS"
+  output:
+    touch("{outdir}/results/{gwas}/twas/pathway/{gmt}/twas_gsea_pathway_nondir_{weight}.done")
+  benchmark:
+    "{outdir}/benchmarks/twas_gsea_pathway_nondirectional_{gwas}_{weight}_{gmt}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir
+  log:
+    "{outdir}/logs/twas_gsea_pathway_nondirectional-{gwas}-{weight}-{gmt}.log"
+  shell:
+    "(mkdir -p {outdir}/results/{wildcards.gwas}/twas/pathway/{wildcards.gmt}/; \
+     Rscript --vanilla {params.resdir}/software/TWAS-GSEA/TWAS-GSEA-fast.R \
+      --twas_results {outdir}/results/{wildcards.gwas}/twas/{wildcards.gwas}_twas_{wildcards.weight}_GW_clean.txt.gz \
+      --pos {params.resdir}/data/fusion_snp_weights/{wildcards.weight}/{wildcards.weight}.pos \
+      --input_CorMat {params.resdir}/data/predicted_expression/{wildcards.weight}/Reference_Expression/{wildcards.weight}.CorMat.RDS \
+      --gmt_file {outdir}/results/pathway_gmts/{wildcards.gmt}_symbols.gmt \
+      --n_cores 5 \
+      --covar GeneLength,NSNP \
+      --use_alt_id ID \
+      --min_Ngenes 5 \
+      --directional F \
+      --output {outdir}/results/{wildcards.gwas}/twas/pathway/{wildcards.gmt}/twas_gsea_pathway_nondir_{wildcards.weight}) > {log} 2>&1"
+
+rule format_twas_gsea_pathway_results:
+  input:
+    "{outdir}/results/{gwas}/twas/pathway/{gmt}/twas_gsea_pathway_nondir_{weight}.done"
+  output:
+    "{outdir}/results/{gwas}/twas/pathway/{gmt}/twas_gsea_pathway_nondir_{weight}.clean.csv"
+  benchmark:
+    "{outdir}/benchmarks/format_twas_gsea_pathway_results_{gwas}_{weight}_{gmt}.tsv"
+  conda:
+    "../envs/main.yaml"
+  log:
+    "{outdir}/logs/format_twas_gsea_pathway_results-{gwas}-{weight}-{gmt}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/format_twas_gsea_pathway_results.R \
+      --competitive {outdir}/results/{wildcards.gwas}/twas/pathway/{wildcards.gmt}/twas_gsea_pathway_nondir_{wildcards.weight}.competitive.txt \
+      --out_csv {output} > {log} 2>&1"
+
+rule twas_gsea_pathway_all:
+  input:
+    lambda w: expand(
+      "{outdir}/results/{gwas}/twas/pathway/{gmt}/twas_gsea_pathway_nondir_{weight}.clean.csv",
+      outdir=[w.outdir], gwas=[w.gwas], weight=weights_nosplice, gmt=pathway_gmts)
+  output:
+    touch("{outdir}/results/{gwas}/twas/pathway/twas_gsea_pathway_all.done")
 
 #######
 # Run TWAS-GSEA against reprocessed CMAP level5 drug signatures (directional)

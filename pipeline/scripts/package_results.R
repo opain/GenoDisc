@@ -18,6 +18,8 @@ library(data.table)
 library(jsonlite)
 source(file.path(opt$pipeline_dir, 'scripts', 'functions', 'utils_functions.R'))
 source_all(file.path(opt$pipeline_dir, 'scripts', 'functions'))
+# Write-up generator lives in a subdirectory (source_all is non-recursive).
+source_all(file.path(opt$pipeline_dir, 'scripts', 'functions', 'writeup'))
 source(file.path(opt$pipeline_dir, 'scripts', 'reader.R'))
 
 # Read in config: merge default config with user config (user takes priority)
@@ -43,6 +45,50 @@ config <- vapply(names(merged_config), function(k) {
 gwas_list<-read_param(config = opt$config, param = 'gwas_list', return_obj = T)
 outdir <- read_param(config = opt$config, param = 'outdir', return_obj = F)
 
+# Harvest a per-symbol genomic position map from the in-memory molecular
+# method tables (MAGMA gene bounds, FUSION P0/P1, SMR BP), mirroring the Shiny
+# app's build_gene_position_map() so the viewer can skip that harvest at render
+# time (the "by locus" ordering was re-aggregating these blocks on every
+# re-plot). Returns data.frame(ID, CHR, BP), one row per symbol (CHR = first,
+# BP = median), or an empty frame when no position-bearing method ran. The app
+# still prefers its canonical reference and only uses this as the harvest source,
+# so locus assignment is unchanged — just precomputed.
+harvest_gene_positions <- function(mol_assoc) {
+  pos <- NULL
+  add_pos <- function(id, chr, bp) {
+    ok <- !is.na(id) & !is.na(chr) & !is.na(bp)
+    if (!any(ok)) return(invisible(NULL))
+    pos <<- rbind(pos, data.frame(ID = as.character(id)[ok],
+                                  CHR = suppressWarnings(as.numeric(chr))[ok],
+                                  BP  = suppressWarnings(as.numeric(bp))[ok],
+                                  stringsAsFactors = FALSE))
+  }
+  get_res <- function(o) {
+    if (is.null(o)) return(NULL)
+    r <- o[["res"]]; if (is.null(r)) r <- o[["results"]]
+    r
+  }
+  m <- mol_assoc$magma
+  if (!is.null(m) && all(c("ID", "CHR", "START", "STOP") %in% names(m)))
+    add_pos(m$ID, m$CHR, (as.numeric(m$START) + as.numeric(m$STOP)) / 2)
+  for (o in list(mol_assoc$exp$fusion, mol_assoc$protein$fusion)) {
+    r <- get_res(o)
+    if (!is.null(r) && all(c("Gene Symbol", "CHR", "P0", "P1") %in% names(r)))
+      add_pos(r$`Gene Symbol`, r$CHR, (as.numeric(r$P0) + as.numeric(r$P1)) / 2)
+  }
+  for (o in list(mol_assoc$exp$smr, mol_assoc$protein$smr)) {
+    r <- get_res(o)
+    if (!is.null(r) && all(c("Gene Symbol", "CHR", "BP") %in% names(r)))
+      add_pos(r$`Gene Symbol`, r$CHR, r$BP)
+  }
+  if (is.null(pos) || nrow(pos) == 0)
+    return(data.frame(ID = character(0), CHR = numeric(0), BP = numeric(0)))
+  pos <- pos[!is.na(pos$CHR) & !is.na(pos$BP), ]
+  agg <- aggregate(BP ~ ID, data = pos, FUN = median)
+  chr <- aggregate(CHR ~ ID, data = pos, FUN = function(x) x[1])
+  merge(chr, agg, by = "ID")
+}
+
 output<-list()
 for(gwas_i in gwas_list$name){
 
@@ -50,11 +96,22 @@ for(gwas_i in gwas_list$name){
   # GWAS QC
   ##################
 
+  # Cross-ancestry flag: a non-EUR GWAS runs TWAS/PWAS/SMR against EUR-trained
+  # weights, so COLOC (FUSION) and HEIDI (SMR) are not valid and are suppressed
+  # (NA-ed) below; the flag lets the viewer label those results as approximate.
+  gwas_pop_i <- as.character(gwas_list$population[gwas_list$name == gwas_i][1])
+  is_cross_ancestry <- !is.na(gwas_pop_i) && toupper(gwas_pop_i) != 'EUR'
+
   gwas_qc<-list()
+  gwas_qc$cross_ancestry_weights <- is_cross_ancestry
 
   gwas_qc$cleaner_dat<-process_cleaner_log(config=opt$config, gwas=gwas_i)
   gwas_qc$ldsc_dat<-process_ldsc_log(config=opt$config, gwas=gwas_i)
+  gwas_qc$sbayesrc_dat<-process_sbayesrc(config=opt$config, gwas=gwas_i)
+  gwas_qc$sbayesrc_r_dat<-process_sbayesrc_r(config=opt$config, gwas=gwas_i)
+  gwas_qc$sumher_dat<-process_sumher(config=opt$config, gwas=gwas_i)
   gwas_qc$ldsc_gencor_dat<-process_ldsc_gencor(config=opt$config, gwas=gwas_i)
+  gwas_qc$ldsc_gencor_within_dat<-process_ldsc_gencor_within(config=opt$config, gwas=gwas_i)
 
   # Read MAF plot as base64 (if it exists)
   maf_plot_path <- paste0(outdir, '/results/', gwas_i, '/gwas_sumstat/', gwas_i, '.cleaned.MAF_plot.png')
@@ -78,6 +135,16 @@ for(gwas_i in gwas_list$name){
   manhattan_data_path <- paste0(outdir, '/results/', gwas_i, '/gwas_sumstat/', gwas_i, '.manhattan_data.rds')
   gwas_qc$manhattan_data <- if (file.exists(manhattan_data_path)) readRDS(manhattan_data_path) else NULL
 
+  # Genome-wide significant signals removed during QC: a summary (counts by reason, loci,
+  # and which loci lost their entire GW-significant signal) plus the raw-input (pre-reference)
+  # thinned Manhattan data with a removed flag/reason, so the app can show what was dropped.
+  # file.exists-guarded so bundles produced before this feature still load unchanged.
+  lost_signals_path <- paste0(outdir, '/results/', gwas_i, '/gwas_sumstat/', gwas_i, '.lost_signals.rds')
+  gwas_qc$lost_signals <- if (file.exists(lost_signals_path)) readRDS(lost_signals_path) else NULL
+
+  manhattan_raw_path <- paste0(outdir, '/results/', gwas_i, '/gwas_sumstat/', gwas_i, '.cleaned.manhattan_raw.rds')
+  gwas_qc$manhattan_raw <- if (file.exists(manhattan_raw_path)) readRDS(manhattan_raw_path) else NULL
+
   ##################
   # SNP associations
   ##################
@@ -86,6 +153,12 @@ for(gwas_i in gwas_list$name){
 
   if(read_param(config = opt$config, param = 'clump', return_obj = F) == "T"){
     snp_assoc$clump<-fread(paste0(outdir,'/results/',gwas_i,'/clump/',gwas_i,'.GW.clump.clean.csv'))
+
+    # Marks a bundle packaged by a pipeline that supports the interactive locus
+    # dashboard in the viewer (clumping is the only hard requirement; fine-mapping
+    # / CALDERA / coloc panels degrade gracefully when not run). Absent on older
+    # bundles, which fall back to the static locus-plot PNGs below.
+    snp_assoc$locus_plot_v2 <- TRUE
 
     locus_plots_dir <- paste0(outdir, '/results/', gwas_i, '/locus_plots/')
     if (dir.exists(locus_plots_dir)) {
@@ -99,12 +172,35 @@ for(gwas_i in gwas_list$name){
         )
       }
     }
+
+    # Full windowed per-SNP association (SNP/CHR/BP/P + r^2-to-lead) and the
+    # recombination track per clump lead (written by plot_locus_zoom.R), so the
+    # viewer's interactive locus plot is dense, LD-coloured and recomb-tracked
+    # even without fine-mapping (e.g. at suggestive loci).
+    clump_ld2l <- paste0(outdir, '/results/', gwas_i, '/clump/', gwas_i, '.GW.clump.ld_to_lead.csv')
+    if (file.exists(clump_ld2l)) {
+      snp_assoc$ld_to_lead <- fread(clump_ld2l)
+      # Slim the dense per-SNP scatter: the rsID column dominates this table's size
+      # and the viewer joins r^2 onto the association points by CHR:BP (BP is kept),
+      # not by rsID. Round r^2 (plotted only as 5 LD bins) to help compression.
+      if ('SNP' %in% names(snp_assoc$ld_to_lead)) snp_assoc$ld_to_lead[, SNP := NULL]
+      if ('r2'  %in% names(snp_assoc$ld_to_lead)) snp_assoc$ld_to_lead[, r2 := round(r2, 3)]
+    }
+    clump_recomb <- paste0(outdir, '/results/', gwas_i, '/clump/', gwas_i, '.GW.clump.recomb.csv')
+    if (file.exists(clump_recomb)) snp_assoc$clump_recomb <- fread(clump_recomb)
   } else {
     snp_assoc$clump<-NULL
   }
 
-  if(read_param(config = opt$config, param = 'cojo', return_obj = F) == "T"){
-    cojo_csv<-paste0(outdir,'/results/',gwas_i,'/cojo/',gwas_i,'.GW.cojo.clean.csv')
+  # COJO: the website now selects Manc-COJO, which writes the same clean.csv/status.csv
+  # schema (via process_cojo.R --method manc) as GCTA-COJO. Prefer Manc when enabled,
+  # else GCTA, so the packaged snp_assoc$cojo is engine-agnostic. GCTA (cojo: T) remains
+  # available for internal comparison. (The subdir and the ".GW.<x>." infix share a name.)
+  cojo_gcta <- isTRUE(read_param(config = opt$config, param = 'cojo', return_obj = F) == "T")
+  cojo_manc <- isTRUE(read_param(config = opt$config, param = 'manc_cojo', return_obj = F) == "T")
+  if(cojo_gcta || cojo_manc){
+    cojo_sub <- if(cojo_manc) 'manc_cojo' else 'cojo'
+    cojo_csv<-paste0(outdir,'/results/',gwas_i,'/',cojo_sub,'/',gwas_i,'.GW.',cojo_sub,'.clean.csv')
     if(file.exists(cojo_csv)){
       snp_assoc$cojo<-fread(cojo_csv)
       snp_assoc$cojo<-snp_assoc$cojo[order(snp_assoc$cojo$CHR, snp_assoc$cojo$BP),]
@@ -112,9 +208,11 @@ for(gwas_i in gwas_list$name){
       snp_assoc$cojo<-NULL
     }
 
-    # Carry the per-chromosome COJO status so the app can report which chromosomes (if any)
-    # could not be analysed because their independent signals exceeded the LD reference size.
-    cojo_status_csv<-paste0(outdir,'/results/',gwas_i,'/cojo/',gwas_i,'.GW.cojo.status.csv')
+    # Carry the per-chromosome COJO status. GCTA-COJO drops a chromosome whose independent
+    # signals exceed the LD reference size (status 'reference_too_small'); Manc-COJO keeps
+    # such chromosomes (status 'exceeds_reference_n'), so only 'reference_too_small' counts
+    # as a dropped chromosome for the viewer banner.
+    cojo_status_csv<-paste0(outdir,'/results/',gwas_i,'/',cojo_sub,'/',gwas_i,'.GW.',cojo_sub,'.status.csv')
     if(file.exists(cojo_status_csv)){
       cojo_status_tab<-fread(cojo_status_csv)
       failed_chrs<-cojo_status_tab$chr[cojo_status_tab$status == 'reference_too_small']
@@ -136,6 +234,11 @@ for(gwas_i in gwas_list$name){
     snp_assoc$susie<-list()
     snp_assoc$susie$L10<-process_susie(outdir=outdir, gwas=gwas_i, L=10)
     snp_assoc$susie$L1<-process_susie(outdir=outdir, gwas=gwas_i, L=1)
+    # Locus-plot inputs (NULL on older jobs): full-locus per-SNP PIP + r^2-to-lead.
+    snp_assoc$susie$locus_pip_L10<-process_susie_locus_pip(outdir=outdir, gwas=gwas_i, L=10)
+    snp_assoc$susie$locus_pip_L1<-process_susie_locus_pip(outdir=outdir, gwas=gwas_i, L=1)
+    snp_assoc$susie$ld_to_lead<-process_susie_ld_to_lead(outdir=outdir, gwas=gwas_i)
+    snp_assoc$susie$recomb<-process_susie_recomb(outdir=outdir, gwas=gwas_i)
   } else {
     snp_assoc$susie<-NULL
   }
@@ -189,6 +292,29 @@ for(gwas_i in gwas_list$name){
   mol_assoc$magma<-read_magma_gene(config=opt$config, gwas=gwas_i)
 
   ######
+  # PoPS gene prioritisation
+  ######
+
+  mol_assoc$pops<-read_pops(config=opt$config, gwas=gwas_i)
+
+  # For a non-EUR GWAS the TWAS/PWAS/SMR weights are EUR-trained, so the
+  # colocalisation (FUSION COLOC) and heterogeneity (SMR HEIDI) statistics are
+  # not valid - NA them out so the viewer/report doesn't present them. The
+  # TWAS/SMR Z and P (the user-accepted cross-ancestry approximation) are kept.
+  if(is_cross_ancestry){
+    .na_cols <- function(df, cols){
+      if(is.null(df)) return(df)
+      for(cc in intersect(cols, names(df))) df[[cc]] <- NA
+      df
+    }
+    coloc_cols <- c('COLOC.PP3','COLOC.PP4','COLOC_logical')
+    mol_assoc$exp$fusion$res         <- .na_cols(mol_assoc$exp$fusion$res, coloc_cols)
+    mol_assoc$protein$fusion$results <- .na_cols(mol_assoc$protein$fusion$results, coloc_cols)
+    mol_assoc$exp$smr$results        <- .na_cols(mol_assoc$exp$smr$results, 'p_HEIDI')
+    mol_assoc$protein$smr$results    <- .na_cols(mol_assoc$protein$smr$results, 'p_HEIDI')
+  }
+
+  ######
   # Nearest
   ######
 
@@ -196,6 +322,10 @@ for(gwas_i in gwas_list$name){
 
   if(read_param(config = opt$config, param = 'clump', return_obj = F) == "T"){
     mol_assoc$nearest$clump<-identify_nearest(snp_assoc$clump$NearestGene)
+    # Protein-coding-only nearest genes (for the heatmap Nearest-gene facet's
+    # protein-coding toggle); absent in clump CSVs predating the column.
+    if("NearestGeneProteinCoding" %in% names(snp_assoc$clump))
+      mol_assoc$nearest$clump_pc<-identify_nearest(snp_assoc$clump$NearestGeneProteinCoding)
   }
 
   if(read_param(config = opt$config, param = 'cojo', return_obj = F) == "T" && !is.null(snp_assoc$cojo) && nrow(snp_assoc$cojo) > 0){
@@ -209,13 +339,22 @@ for(gwas_i in gwas_list$name){
   mol_assoc$finemap<-list()
 
   if(read_param(config = opt$config, param = 'finemap', return_obj = F) == "T"){
-    mol_assoc$finemap$L1<-unlist(strsplit(snp_assoc$susie$L1$Gene, ', '))
+    # as.character guards the no-signal case: an empty finemap CSV makes
+    # process_susie return a 0-row table whose $Gene is logical(0), which
+    # strsplit rejects as a non-character argument.
+    mol_assoc$finemap$L1<-unlist(strsplit(as.character(snp_assoc$susie$L1$Gene), ', '))
     mol_assoc$finemap$L1<-mol_assoc$finemap$L1[mol_assoc$finemap$L1 != 'None']
-    mol_assoc$finemap$L10<-unlist(strsplit(snp_assoc$susie$L10$Gene, ', '))
+    mol_assoc$finemap$L10<-unlist(strsplit(as.character(snp_assoc$susie$L10$Gene), ', '))
     mol_assoc$finemap$L10<-mol_assoc$finemap$L10[mol_assoc$finemap$L10 != 'None']
   } else {
     mol_assoc$finemap<-NULL
   }
+
+  ######
+  # Gene positions (precomputed locus map for the viewer's "by locus" layout)
+  ######
+
+  mol_assoc$gene_positions<-harvest_gene_positions(mol_assoc)
 
   #################
   # Drug repruposing
@@ -273,6 +412,16 @@ for(gwas_i in gwas_list$name){
   tx$atc$twas_gsea<-read_twas_gsea_atc(config=opt$config, gwas=gwas_i, mode='directional')
   tx$atc$twas_gsea_nondir<-read_twas_gsea_atc(config=opt$config, gwas=gwas_i, mode='nondirectional')
 
+  # Drug-level GLS ATC enrichment (DRUGSETS-style; recommended) + per-gene evidence
+  # (drill-down). NULL when the analysis wasn't run -> block absent -> app falls back to tx/atc.
+  tx$atc_gls<-read_twas_gsea_atc_gls(config=opt$config, gwas=gwas_i)     # TWAS-GSEA GLS (directional, per panel)
+  tx$atc_gls_magma<-read_magma_atc_gls(config=opt$config, gwas=gwas_i)   # MAGMA GLS (non-directional, genome-wide)
+  # Drug-level VIF-OLS ATC enrichment (CAMERA-style; recommended). Rides the same flags as the GLS.
+  tx$atc_vif<-read_twas_gsea_atc_vif(config=opt$config, gwas=gwas_i)     # TWAS-GSEA VIF-OLS (directional, per panel)
+  tx$atc_vif_magma<-read_magma_atc_vif(config=opt$config, gwas=gwas_i)   # MAGMA VIF-OLS (non-directional, genome-wide)
+  tx$evidence<-read_drug_targetor_evidence(config=opt$config, gwas=gwas_i)               # TWAS-GSEA per-gene evidence
+  tx$evidence_magma<-read_magma_drug_targetor_evidence(config=opt$config, gwas=gwas_i)   # MAGMA per-gene evidence (drug drill-down)
+
   ######
   # CMAP TWAS-GSEA (per-signature drug + per-MOA enrichment)
   ######
@@ -280,6 +429,12 @@ for(gwas_i in gwas_list$name){
   tx$cmap<-list()
   tx$cmap$drug<-read_twas_gsea_cmap_drug(config=opt$config, gwas=gwas_i)
   tx$cmap$moa<-read_twas_gsea_cmap_moa(config=opt$config, gwas=gwas_i)
+
+  # Pathway enrichment (MSigDB-style .gmt files) — see read_pathway_*
+  # helpers for the pooled-FDR contract.
+  tx$pathway<-list()
+  tx$pathway$magma<-read_pathway_magma(config=opt$config, gwas=gwas_i)
+  tx$pathway$twas_gsea<-read_pathway_twas_gsea(config=opt$config, gwas=gwas_i)
 
   #################
   # Tissue Enrichment
@@ -293,15 +448,33 @@ for(gwas_i in gwas_list$name){
 
   tissue$specific<-read_magma_tissue(config=opt$config, gwas=gwas_i, type='specific')
 
+  #################
+  # Credible-set coding annotation + CALDERA effector-gene probabilities
+  #################
+
+  credset_coding<-read_credset_coding(config=opt$config, gwas=gwas_i)
+  caldera<-read_caldera(config=opt$config, gwas=gwas_i)
+
   ################
   # Package results
   ################
 
+  # Split the two heavy per-SNP locus-plot structures out of snp_assoc into their
+  # own sibling blocks, so the viewer loads only the small core (clump/cojo/...)
+  # when the SNP-Associations tab opens, and pulls ld_to_lead / susie lazily only
+  # when a locus plot is actually drawn. NULL siblings are skipped by the save loop.
+  snp_assoc_ld_to_lead <- snp_assoc$ld_to_lead; snp_assoc$ld_to_lead <- NULL
+  snp_assoc_susie      <- snp_assoc$susie;      snp_assoc$susie      <- NULL
+
   output[[gwas_i]]<-list( gwas_qc=gwas_qc,
                           snp_assoc=snp_assoc,
+                          snp_assoc_ld_to_lead=snp_assoc_ld_to_lead,
+                          snp_assoc_susie=snp_assoc_susie,
                           mol_assoc=mol_assoc,
                           tx=tx,
-                          tissue=tissue)
+                          tissue=tissue,
+                          credset_coding=credset_coding,
+                          caldera=caldera)
 
 }
 
@@ -386,7 +559,10 @@ for (gwas_i in gwas_list$name) {
 
     block_file <- file.path(pkg_dir, 'gwas', gwas_i, paste0(bid, '.rds'))
     dir.create(dirname(block_file), recursive = TRUE, showWarnings = FALSE)
-    saveRDS(value, file = block_file)
+    # xz compression: ~2-3x smaller than the default gzip on these per-SNP tables
+    # (readRDS auto-detects, so the reader needs no change). The dominant snp_assoc
+    # blocks shrink the bundle from ~75MB to ~18MB on a large GWAS.
+    saveRDS(value, file = block_file, compress = 'xz')
 
     per[[bid]] <- list(
       bytes = as.integer(file.info(block_file)$size),
@@ -400,8 +576,8 @@ for (gwas_i in gwas_list$name) {
 # stay as .rds because the character vector is what the Shiny app / report
 # already consume, and the gwas_list is a data.frame that doesn't round-trip
 # through JSON cleanly.
-saveRDS(config,    file = file.path(pkg_dir, 'configuration', 'config.rds'))
-saveRDS(gwas_list, file = file.path(pkg_dir, 'configuration', 'gwas_list.rds'))
+saveRDS(config,    file = file.path(pkg_dir, 'configuration', 'config.rds'),    compress = 'xz')
+saveRDS(gwas_list, file = file.path(pkg_dir, 'configuration', 'gwas_list.rds'), compress = 'xz')
 
 # Copy VERSION and reader.R into the bundle so a downloaded bundle is
 # self-contained.
@@ -431,6 +607,35 @@ manifest <- list(
   block_ids        = .gd_block_ids,
   blocks           = blocks_meta
 )
+
+################
+# Draft write-up (methods / results / references)
+################
+# Generate a draft methods section, descriptive results section and cited
+# reference list from the resolved config + provenance + result objects. Wrapped
+# so a write-up failure can never fail the packaging of the results themselves.
+writeup_meta <- tryCatch({
+  wu <- generate_writeup(
+    output        = output,
+    merged_config = merged_config,
+    manifest      = manifest,
+    pipeline_dir  = opt$pipeline_dir
+  )
+  wu_dir <- file.path(pkg_dir, 'writeup')
+  dir.create(wu_dir, showWarnings = FALSE)
+  for (rel in names(wu$files)) {
+    dest <- file.path(wu_dir, rel)
+    dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
+    writeLines(wu$files[[rel]], dest)
+  }
+  wu$meta
+}, error = function(e) {
+  message("WARNING: write-up generation failed (results still packaged): ", conditionMessage(e))
+  list(error = conditionMessage(e))
+})
+
+# Record the generated files + generator/schema versions in the manifest.
+manifest$writeup <- writeup_meta
 
 # auto_unbox = TRUE turns length-1 vectors into JSON scalars (so
 # "pipeline_version": "1.0.0" not ["1.0.0"]). null=null keeps explicit NULLs.

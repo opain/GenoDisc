@@ -1,5 +1,16 @@
 #!/usr/bin/Rscript
 
+# Skip a per-GWAS output that was not produced (e.g. an EUR-only analysis such as
+# LDSC/TWAS/SMR/MAGMA run on a non-EUR GWAS, whose report.smk targets are gated to
+# EUR) instead of erroring on the missing file: return NULL if `path` is absent,
+# else reader(path, ...). Use ONLY for per-GWAS OUTPUT files - resource files
+# (ATC table, GTEx tissue labels, FUSION .pos, etc.) always exist and are read
+# directly.
+read_if_exists <- function(path, reader = readLines, ...) {
+  if (!file.exists(path)) return(NULL)
+  reader(path, ...)
+}
+
 process_cleaner_log<-function(config, gwas){
 
   # Identify outdir
@@ -72,9 +83,15 @@ process_ldsc_log<-function(config, gwas){
 
   if(read_param(config = config, param = 'ldsc', return_obj = F) == "T"){
 
+    # LDSC h2 runs per-population (EUR uses eur_w_ld_chr; non-EUR uses Pan-UKB
+    # UKBB.{POP} LD scores). If the log is absent (e.g. the target was skipped for
+    # an unsupported population), return NULL rather than erroring.
+    ldsc_log_path<-paste0(outdir,'/results/',gwas,'/ldsc/',gwas,'_ldsc_res.log')
+    if(!file.exists(ldsc_log_path)) return(NULL)
+
     dat<-list()
 
-    dat$log<-readLines(paste0(outdir,'/results/',gwas,'/ldsc/',gwas,'_ldsc_res.log'))
+    dat$log<-readLines(ldsc_log_path)
 
     dat$val<-list()
     tmp<-gsub('Total Observed scale h2: ','',dat$log[grepl('Total Observed scale h2:', dat$log)])
@@ -87,6 +104,115 @@ process_ldsc_log<-function(config, gwas){
 
   }
 
+  return(dat)
+}
+
+process_sbayesrc <- function(config, gwas){
+  # SBayesRC SNP-heritability + polygenicity (produced by scripts/sbayesrc.R).
+  # h2 is summarised from the post-burn-in MCMC trace: posterior MODE (point
+  # estimate for a near-zero skewed posterior), 95% HPD interval, and posterior
+  # mean/SD (the SD is the SE). The post-burn-in hsq samples are carried through
+  # so the viewer can plot the posterior density. Gated on the sbayesrc flag;
+  # returns NULL when not run or no file for this GWAS (e.g. a skipped AMR/SAS GWAS).
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+
+  if(read_param(config = config, param = 'sbayesrc', return_obj = F) != "T") return(NULL)
+
+  csv_path <- paste0(outdir, '/results/', gwas, '/sbayesrc/', gwas, '.GW.sbayesrc.clean.csv')
+  if(!file.exists(csv_path)) return(NULL)
+
+  tab <- fread(csv_path)
+  dat <- list()
+  dat$val <- list(
+    h2_mode     = as.numeric(tab$h2_mode[1]),
+    h2_mean     = as.numeric(tab$h2_mean[1]),
+    h2_sd       = as.numeric(tab$h2_sd[1]),
+    h2_hpd_low  = as.numeric(tab$h2_hpd_low[1]),
+    h2_hpd_high = as.numeric(tab$h2_hpd_high[1]),
+    n_ess       = if (!is.null(tab$n_ess)) as.numeric(tab$n_ess[1]) else NA_real_,
+    n_nonzero   = as.numeric(tab$n_nonzero[1]),
+    n_snp_total = as.numeric(tab$n_snp_total[1]),
+    pi_est      = as.numeric(tab$pi_est[1])
+  )
+
+  # Post-burn-in hsq posterior samples (for the viewer's density plot).
+  samples_path <- paste0(outdir, '/results/', gwas, '/sbayesrc/', gwas, '.GW.sbayesrc.h2_samples.txt')
+  if(file.exists(samples_path)){
+    s <- suppressWarnings(as.numeric(readLines(samples_path)))
+    dat$h2_samples <- s[!is.na(s)]
+  }
+  return(dat)
+}
+
+process_sbayesrc_r <- function(config, gwas){
+  # SBayesRC (R-package route) SNP-heritability + polygenicity (scripts/sbayesrc_r.R).
+  # The R package reports the posterior MEAN + SD of hsq (from .parRes); unlike the
+  # gctb-binary method it does not expose a per-iteration trace, so there is no
+  # mode / HPD / ESS / density. Gated on sbayesrc_r; NULL when not run or no file
+  # for this GWAS (e.g. a skipped AMR/SAS GWAS).
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+
+  if(read_param(config = config, param = 'sbayesrc_r', return_obj = F) != "T") return(NULL)
+
+  csv_path <- paste0(outdir, '/results/', gwas, '/sbayesrc_r/', gwas, '.GW.sbayesrc_r.clean.csv')
+  if(!file.exists(csv_path)) return(NULL)
+
+  tab <- fread(csv_path)
+  dat <- list()
+  dat$val <- list(
+    h2_mean     = as.numeric(tab$h2_mean[1]),
+    h2_sd       = as.numeric(tab$h2_sd[1]),
+    n_nonzero   = as.numeric(tab$n_nonzero[1]),
+    n_snp_total = as.numeric(tab$n_snp_total[1]),
+    pi_est      = as.numeric(tab$pi_est[1])
+  )
+  # Per-annotation h2 enrichment (LDSC baseline-LD v2.2). The R package writes
+  # <prefix>.AnnoPerSnpHsqEnrichment (Annotation / Enrich / SD); sbayesrc_r.R copies
+  # it out as {gwas}.AnnoPerSnpHsqEnrichment. Surfaced in the viewer enrichment view.
+  enrich_path <- paste0(outdir, '/results/', gwas, '/sbayesrc_r/', gwas, '.AnnoPerSnpHsqEnrichment')
+  if(file.exists(enrich_path)) dat$enrich <- tryCatch(fread(enrich_path), error = function(e) NULL)
+  return(dat)
+}
+
+process_sumher <- function(config, gwas){
+  # LDAK SumHer SNP-heritability (BLD-LDAK model; scripts/sumher.R). A third,
+  # independent SNP-h2 estimate alongside LDSC and SBayesRC, on a different
+  # heritability model, so it is not expected to agree with them. Reports the
+  # point estimate + SD, the BLD-LDAK model label, and reference-SNP missingness
+  # (n_tagging / n_matched / prop_missing + a warning flag). Gated on sumher;
+  # NULL when not run or no file for this GWAS (e.g. a skipped AMR GWAS).
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+
+  if(read_param(config = config, param = 'sumher', return_obj = F) != "T") return(NULL)
+
+  csv_path <- paste0(outdir, '/results/', gwas, '/sumher/', gwas, '.sumher.clean.csv')
+  if(!file.exists(csv_path)) return(NULL)
+
+  tab <- fread(csv_path)
+  dat <- list()
+  dat$val <- list(
+    h2              = as.numeric(tab$h2[1]),
+    h2_sd           = as.numeric(tab$h2_sd[1]),
+    model           = as.character(tab$model[1]),
+    n_tagging       = as.numeric(tab$n_tagging[1]),
+    n_matched       = as.numeric(tab$n_matched[1]),
+    prop_missing    = as.numeric(tab$prop_missing[1]),
+    missing_warning = as.logical(tab$missing_warning[1]),
+    converged       = if (!is.null(tab$converged)) as.logical(tab$converged[1]) else NA,
+    n_excluded_cutoff = if (!is.null(tab$n_excluded_cutoff)) as.numeric(tab$n_excluded_cutoff[1]) else NA_real_,
+    logl_null       = if (!is.null(tab$logl_null)) as.numeric(tab$logl_null[1]) else NA_real_,
+    logl_alt        = if (!is.null(tab$logl_alt)) as.numeric(tab$logl_alt[1]) else NA_real_,
+    cutoff          = as.numeric(tab$cutoff[1])
+  )
+  dat$meta <- list(
+    ldak_banner = if (!is.null(tab$ldak_banner)) as.character(tab$ldak_banner[1]) else NA_character_
+  )
+  # Enrichment table (.enrich) kept for provenance (not surfaced in the viewer yet).
+  enrich_path <- paste0(outdir, '/results/', gwas, '/sumher/', gwas, '.enrich')
+  if(file.exists(enrich_path)) dat$enrich <- tryCatch(fread(enrich_path), error = function(e) NULL)
+  # LDAK screen log (provenance).
+  log_path <- paste0(outdir, '/results/', gwas, '/sumher/', gwas, '.ldak.log')
+  if(file.exists(log_path)) dat$meta$log <- paste(readLines(log_path), collapse = '\n')
   return(dat)
 }
 
@@ -113,19 +239,81 @@ process_ldsc_gencor <- function(config, gwas){
   return(dat)
 }
 
+process_ldsc_gencor_within <- function(config, gwas){
+  # Same shape as process_ldsc_gencor but for the within-primary-list rG
+  # produced by the gencor_within Snakemake rules. Gated on the
+  # gencor_within_gwas_list flag rather than a gencor_gwas_list path.
+
+  gate <- read_param(config = config, param = 'gencor_within_gwas_list', return_obj = F)
+  if (is.null(gate) || is.na(gate) || gate != 'T') return(NULL)
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  dat <- list()
+
+  csv_path <- paste0(outdir, '/results/', gwas, '/gencor_within/', gwas, '_gencor_within_res.csv')
+  dat$table <- if (file.exists(csv_path)) fread(csv_path) else NULL
+
+  log_dir   <- paste0(outdir, '/results/', gwas, '/gencor_within/')
+  log_files <- list.files(log_dir, pattern = paste0('^', gwas, '__.*\\.log$'), full.names = TRUE)
+  if (length(log_files) > 0) {
+    log_names <- sub(paste0('^', gwas, '__'), '', sub('\\.log$', '', basename(log_files)))
+    dat$logs  <- setNames(lapply(log_files, readLines), log_names)
+  } else {
+    dat$logs  <- list()
+  }
+
+  return(dat)
+}
+
 process_susie<-function(outdir, gwas, L){
+  # Fine-mapping is EUR-only (EUR LD panel); for a non-EUR GWAS the output is
+  # absent, so return NULL rather than erroring on the missing file.
+  csv_path<-NULL
   if(L==1){
-  dat<-fread(paste0(outdir,'/results/',gwas,'/finemap/',gwas,'.GW.finemap.L1.csv'))
+  csv_path<-paste0(outdir,'/results/',gwas,'/finemap/',gwas,'.GW.finemap.L1.csv')
   }
   if(L==10){
-  dat<-fread(paste0(outdir,'/results/',gwas,'/finemap/',gwas,'.GW.finemap.csv'))
+  csv_path<-paste0(outdir,'/results/',gwas,'/finemap/',gwas,'.GW.finemap.csv')
   }
+  if(is.null(csv_path) || !file.exists(csv_path)) return(NULL)
+  dat<-fread(csv_path)
 
   dat$variable<-NULL
   dat$Gene[is.na(dat$Gene)]<-'None'
   dat<-dat[order(dat$CHR, dat$BP),]
 
   return(dat)
+}
+
+# Full-locus per-SNP PIP table for the locus-plot baseline (one row per locus
+# SNP: locus, SNP, CHR, BP, pip, cs, L). NULL on jobs predating process_finemap's
+# locus_pip output, so the viewer falls back to credible-set members only.
+process_susie_locus_pip<-function(outdir, gwas, L){
+  f<-paste0(outdir,'/results/',gwas,'/finemap/',gwas,
+            if(L==1) '.GW.finemap.locus_pip.L1.csv' else '.GW.finemap.locus_pip.csv')
+  if(!file.exists(f)) return(NULL)
+  d<-fread(f)
+  if(nrow(d) == 0 || all(is.na(d$SNP))) return(NULL)
+  d[order(d$CHR, d$BP),]
+}
+
+# Per-locus r^2-to-lead table (locus, SNP, r2) for the association panel's LD
+# colouring. NULL on older jobs.
+process_susie_ld_to_lead<-function(outdir, gwas){
+  f<-paste0(outdir,'/results/',gwas,'/finemap/',gwas,'.GW.finemap.ld_to_lead.csv')
+  if(!file.exists(f)) return(NULL)
+  d<-fread(f)
+  if(nrow(d) == 0 || all(is.na(d$SNP))) return(NULL)
+  d
+}
+
+# Per-locus recombination-rate track (locus, BP, rate) for the association panel.
+process_susie_recomb<-function(outdir, gwas){
+  f<-paste0(outdir,'/results/',gwas,'/finemap/',gwas,'.GW.finemap.recomb.csv')
+  if(!file.exists(f)) return(NULL)
+  d<-fread(f)
+  if(nrow(d) == 0 || all(is.na(d$BP))) return(NULL)
+  d
 }
 
 tidy_panel_names<-function(x){
@@ -189,7 +377,9 @@ tidy_panel_names<-function(x){
     "NTR.BLOOD.RNAARR"                      = "Blood (NTR)",
     "YFS.BLOOD.RNAARR"                      = "Blood (YFS)",
     "psychencode"                           = "Brain - DLPFC (PsychENCODE)",
-    "kcl_brainbank_motor_cortex"            = "Brain - Motor cortex (KCL Brain Bank)"
+    "kcl_brainbank_motor_cortex"            = "Brain - Motor cortex (KCL Brain Bank)",
+    "FETAL.BRAIN.RNASEQ"                    = "Brain - Fetal (Bray & Pain)",
+    "CMC.BRAIN.HERV"                        = "Brain - DLPFC HERVs (Duarte)"
   )
 
   mapped <- unname(panel_map[x])
@@ -208,7 +398,10 @@ read_fusion_exp<-function(config, gwas){
   # Check whether TWAS was performed
   twas_panel_psychencode_logical<-read_param(config = config, param = 'twas_panel_psychencode', return_obj = F) == "T"
   twas_panel_fusion_logical<-read_param(config = config, param = 'twas_panel_fusion', return_obj = F) == "T"
-  twas_logical<-any(twas_panel_psychencode_logical, twas_panel_fusion_logical)
+  twas_panel_fetal_brain_logical<-read_param(config = config, param = 'twas_panel_fetal_brain', return_obj = F) == "T"
+  twas_panel_herv_logical<-read_param(config = config, param = 'twas_panel_herv', return_obj = F) == "T"
+  twas_logical<-any(twas_panel_psychencode_logical, twas_panel_fusion_logical,
+                    twas_panel_fetal_brain_logical, twas_panel_herv_logical)
 
   dat<-NULL
 
@@ -224,6 +417,12 @@ read_fusion_exp<-function(config, gwas){
 
     if(twas_panel_psychencode_logical){
         twas_weights<-c(twas_weights, 'psychencode')
+    }
+    if(twas_panel_fetal_brain_logical){
+        twas_weights<-c(twas_weights, 'FETAL.BRAIN.RNASEQ')
+    }
+    if(twas_panel_herv_logical){
+        twas_weights<-c(twas_weights, 'CMC.BRAIN.HERV')
     }
 
     external_weights_flag <- read_param(config = config, param = 'external_weights', return_obj = F)
@@ -247,14 +446,25 @@ read_fusion_exp<-function(config, gwas){
     # Update panel names to be easier to read
     dat$panels$Panel<-tidy_panel_names(dat$panels$Panel)
 
-    # Read in TWAS results
-    dat$res<-fread(paste0(outdir,'/results/',gwas,'/twas/',gwas,'_twas_GW_clean.txt.gz'))
+    # Read in TWAS results. TWAS is EUR-only (EUR-trained eQTL weights); for a
+    # non-EUR GWAS the result is absent, so skip rather than error.
+    twas_res_path<-paste0(outdir,'/results/',gwas,'/twas/',gwas,'_twas_GW_clean.txt.gz')
+    if(!file.exists(twas_res_path)) return(NULL)
+    dat$res<-fread(twas_res_path)
     dat$res$FILE<-NULL
     dat$res$MODEL<-NULL
     dat$res<-dat$res[!is.na(dat$res$TWAS.Z),]
 
-    # Calculate P accounting for multiple testing
+    # Calculate P accounting for multiple testing. All FUSION expression panels
+    # (including HERV) are pooled into a single BH correction, matching
+    # combine_twas.R, since they are presented together in the viewer. When the
+    # HERV panel is absent this equals the previous gene-only pool. PANEL is
+    # still the raw id here (tidied below).
     dat$res$TWAS.P.FDR<-p.adjust(dat$res$TWAS.P, method='fdr')
+    # HERV features have no gene symbol; surface the HERV id as the Gene Symbol
+    # so the viewer (which labels TWAS points by symbol) shows it.
+    is_herv_feat<-dat$res$PANEL == 'CMC.BRAIN.HERV'
+    dat$res$external_gene_name[is_herv_feat]<-dat$res$ensembl_gene_id[is_herv_feat]
     dat$res<-dat$res[,c('CHR','P0','P1','ensembl_gene_id','external_gene_name','PANEL','TWAS.Z','TWAS.P','TWAS.P.FDR','COLOC.PP3','COLOC.PP4'), with=T]
     names(dat$res)[names(dat$res) == 'ensembl_gene_id']<-'Ensembl ID'
     names(dat$res)[names(dat$res) == 'external_gene_name']<-'Gene Symbol'
@@ -292,6 +502,9 @@ read_pwas<-function(outdir, gwas, panel){
 
     pwas_all<-rbind(pwas_all, pwas)
   }
+
+  # PWAS is EUR-only; for a non-EUR GWAS no per-chromosome files exist -> skip.
+  if(is.null(pwas_all)) return(NULL)
 
   pwas_all<-pwas_all[!is.na(pwas_all$TWAS.P),]
   pwas_all$TWAS.P.FDR<-p.adjust(pwas_all$TWAS.P, method = 'fdr')
@@ -453,6 +666,8 @@ read_smr_exp<-function(config, gwas){
         smr_psychencode<-rbind(smr_psychencode, fread(paste0(outdir,'/results/',gwas,'/smr/psychencode/',i)))
       }
 
+      # SMR is EUR-only; for a non-EUR GWAS there are no per-chr files -> skip.
+      if(!is.null(smr_psychencode)){
       smr_psychencode_tmp<-smr_psychencode
 
       smr_psychencode_tmp$PANEL<-"Brain - DLPFC (PsychENCODE)"
@@ -462,9 +677,10 @@ read_smr_exp<-function(config, gwas){
       names(smr_psychencode_tmp)<-c('PANEL','CHR','BP','Ensembl ID','Gene Symbol','b_SMR','se_SMR','p_SMR','p_HEIDI')
 
       res<-rbind(res, smr_psychencode_tmp)
+      }
     }
 
-    if(smr_expression_panel_eqtlgen_logical){
+    if(smr_expression_panel_eqtlgen_logical && file.exists(paste0(outdir,'/results/',gwas,'/smr/eqtlgen/',gwas,'_smr_eqtlgen_GW.txt.gz'))){
 
       smr_eqtlgen<-fread(paste0(outdir,'/results/',gwas,'/smr/eqtlgen/',gwas,'_smr_eqtlgen_GW.txt.gz'))
 
@@ -481,8 +697,11 @@ read_smr_exp<-function(config, gwas){
     }
 
     if(metabrain_logical){
+      # SMR is EUR-only; for a non-EUR GWAS the output is absent -> skip.
+      smr_metabrain_path<-paste0(outdir,'/results/',gwas,'/smr/metabrain/',gwas,'_smr_metabrain_GW.txt.gz')
+      if(file.exists(smr_metabrain_path)){
 
-      smr_metabrain_all<-fread(paste0(outdir,'/results/',gwas,'/smr/metabrain/',gwas,'_smr_metabrain_GW.txt.gz'))
+      smr_metabrain_all<-fread(smr_metabrain_path)
 
       smr_metabrain_tmp<-smr_metabrain_all
 
@@ -496,14 +715,18 @@ read_smr_exp<-function(config, gwas){
 
       res<-rbind(res, smr_metabrain_tmp)
 
+      }
     }
 
-    # Adjust for multiple testing
-    res$p_SMR.FDR<-p.adjust(res$p_SMR, method='fdr')
+    # Adjust for multiple testing (only if any panel produced results - a non-EUR
+    # GWAS skips all SMR panels, leaving res NULL).
+    if(!is.null(res) && nrow(res) > 0){
+      res$p_SMR.FDR<-p.adjust(res$p_SMR, method='fdr')
 
-    res<-res[,c('PANEL','CHR','BP','Ensembl ID','Gene Symbol','b_SMR','se_SMR','p_SMR','p_SMR.FDR','p_HEIDI'), with=T]
+      res<-res[,c('PANEL','CHR','BP','Ensembl ID','Gene Symbol','b_SMR','se_SMR','p_SMR','p_SMR.FDR','p_HEIDI'), with=T]
 
-    res<-res[order(res$CHR, res$BP),]
+      res<-res[order(res$CHR, res$BP),]
+    }
 
   }
 
@@ -520,6 +743,8 @@ read_smr_protein<-function(config, gwas){
   dat<-NULL
 
   if(read_param(config = config, param = 'smr_protein_panel_rosmap', return_obj = F) == "T"){
+    # SMR is EUR-only; for a non-EUR GWAS the output is absent -> skip.
+    if(!file.exists(paste0(outdir,'/results/',gwas,'/smr/rosmap/',gwas,'_smr_rosmap_GW.txt.gz'))) return(NULL)
     # Insert panel information
     dat$panels<-data.frame( Type='Protein',
                             Software='SMR',
@@ -551,7 +776,10 @@ read_magma_gene<-function(config, gwas){
   dat<-NULL
 
   if(read_param(config = config, param = 'magma_gene', return_obj = F) == "T"){
-    dat<-fread(paste0(outdir,'/results/',gwas,'/magma/magma_gene_level.clean.csv'))
+    # MAGMA is EUR-only; for a non-EUR GWAS the output is absent -> skip.
+    magma_gene_path<-paste0(outdir,'/results/',gwas,'/magma/magma_gene_level.clean.csv')
+    if(!file.exists(magma_gene_path)) return(NULL)
+    dat<-fread(magma_gene_path)
     dat$P.FDR<-p.adjust(dat$P, method = 'fdr')
     dat<-dat[order(dat$CHR, dat$START),]
   }
@@ -560,7 +788,14 @@ read_magma_gene<-function(config, gwas){
 }
 
 identify_nearest<-function(x){
-  if(!is.null(x)){
+  # A GWAS with no genome-wide-significant clumps writes a header-only
+  # clump.clean.csv, so fread types the empty NearestGene column as logical(0)
+  # (not character) - guard against that (and NULL/NA) before strsplit, which
+  # errors on a non-character argument. Coerce so a real character column is
+  # unaffected.
+  x <- as.character(x)
+  x <- x[!is.na(x)]
+  if(length(x) > 0){
     # Identify genes containing lead SNP (Some are within multiple genes)
     nearest_list<-unlist(strsplit(x,','))
     nearest_list<-nearest_list[!grepl("kb", nearest_list)]
@@ -597,15 +832,21 @@ read_twas_gsea_drug<-function(config, gwas, mode = 'directional'){
 
     atc_labels<-atc[nchar(atc$Code) == 4,]
 
-    weights<-scan(paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt'), what=character(), quiet=TRUE)
+    # TWAS is EUR-only; the weights list is absent for a non-EUR GWAS -> skip.
+    weights_path<-paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt')
+    if(!file.exists(weights_path)) return(NULL)
+    weights<-scan(weights_path, what=character(), quiet=TRUE)
     weights<-weights[!grepl('SPLIC',weights)]
 
     dat<-NULL
     for(i in weights){
-      res<-fread(paste0(outdir,'/results/',gwas,'/twas/drugtargetor/twas_gsea_drugtargetor',suffix,'_',i,'.competitive.clean.csv'))
+      f<-paste0(outdir,'/results/',gwas,'/twas/drugtargetor/twas_gsea_drugtargetor',suffix,'_',i,'.competitive.clean.csv')
+      if(!file.exists(f)) next
+      res<-fread(f)
       res$Panel<-i
       dat<-rbind(dat, res)
     }
+    if(is.null(dat)) return(NULL)
 
     dat$P.FDR<-p.adjust(dat$P, method='fdr')
 
@@ -648,7 +889,7 @@ read_twas_gsea_drug<-function(config, gwas, mode = 'directional'){
     dat<-dat[,c("NAME","Panel","N_Mem_Avail","Estimate","SE","P","P.FDR","Direction","Reversal_Z","ATC_code","ATC_desc") , with=F]
     names(dat)<-c('Name','Panel','N Genes','Estimate','SE','P','P.FDR','Direction','Reversal_Z','ATC Code','ATC Description')
 
-    dat$ChEMBL<-paste0('<a href="https://www.ebi.ac.uk/chembl/g/#search_results/all/query=',dat$Name,'">','Link','</a>')
+    dat$ChEMBL<-paste0('<a href="https://www.ebi.ac.uk/chembl/search_results/',utils::URLencode(as.character(dat$Name), reserved = TRUE),'" target="_blank" rel="noopener noreferrer">Link</a>')
 
   }
   return(dat)
@@ -665,17 +906,28 @@ read_twas_gsea_atc<-function(config, gwas, mode = 'directional'){
 
   if(read_param(config = config, param = flag_param, return_obj = F) == "T"){
 
-    weights<-scan(paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt'), what=character(), quiet=TRUE)
+    # TWAS is EUR-only; the weights list is absent for a non-EUR GWAS -> skip.
+    weights_path<-paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt')
+    if(!file.exists(weights_path)) return(NULL)
+    weights<-scan(weights_path, what=character(), quiet=TRUE)
     weights<-weights[!grepl('SPLIC',weights)]
 
     dat<-NULL
     for(i in weights){
-      res<-fread(paste0(outdir,'/results/',gwas,'/twas/drugtargetor/twas_gsea',suffix,'_',i,'_res_atc_res.csv'))
-      res$Panel<-i
-      dat<-rbind(dat, res)
+      for(lv in c('l2','l3','l4')){
+        f<-paste0(outdir,'/results/',gwas,'/twas/drugtargetor/twas_gsea',suffix,'_',i,'_res_atc_',lv,'_res.csv')
+        if(!file.exists(f)) next
+        res<-fread(f)
+        if(nrow(res)==0) next
+        res$Panel<-i
+        res$Level<-toupper(lv)
+        dat<-rbind(dat, res, fill=TRUE)
+      }
     }
+    if(is.null(dat) || nrow(dat)==0) return(NULL)
 
-    dat$P.FDR_all<-p.adjust(dat$P, method = 'fdr')
+    # FDR within each ATC level (pooled across panels), matching the VIF/GLS readers.
+    dat[, `P.FDR` := p.adjust(P, method = 'fdr'), by = Level]
 
     # Backward-compat synthesis: older CSVs do not carry Direction and
     # Reversal_Z. Reconstruct from Estimate sign (the directional ATC Wilcoxon
@@ -700,8 +952,8 @@ read_twas_gsea_atc<-function(config, gwas, mode = 'directional'){
       }
     }
 
-    dat<-dat[,c('Panel','ATC','Name','N','Estimate','Class_Median','Non_Class_Median','P','P.FDR_all','Direction','Reversal_Z'),with=T]
-    names(dat)<-c('Panel','ATC Code','ATC Description','N Drugs','Estimate','Class Median T','Non-class Median T','P','P.FDR','Direction','Reversal_Z')
+    dat<-dat[,c('Panel','Level','ATC','Name','N','Estimate','Class_Median','Non_Class_Median','P','P.FDR','Direction','Reversal_Z'),with=T]
+    names(dat)<-c('Panel','Level','ATC Code','ATC Description','N Drugs','Estimate','Class Median T','Non-class Median T','P','P.FDR','Direction','Reversal_Z')
 
     dat<-dat[order(dat$P),]
 
@@ -713,6 +965,213 @@ read_twas_gsea_atc<-function(config, gwas, mode = 'directional'){
   return(dat)
 }
 
+# Drug-level GLS ATC-class enrichment for MAGMA (DRUGSETS-style; Bell et al. 2022).
+# NON-directional (competitive magnitude) and genome-wide (single MAGMA "panel"),
+# so there is no CI and Direction is Enriched/Depleted. Reads the per-level result
+# CSVs. Returns NULL if the analysis wasn't run (backward-compat: block absent).
+read_magma_atc_gls<-function(config, gwas){
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  if(read_param(config = config, param = 'magma_drugtargetor_gls', return_obj = F) != "T") return(NULL)
+
+  dat<-NULL
+  for(lv in c('l2','l3','l4')){
+    f<-paste0(outdir,'/results/',gwas,'/magma/magma_drug_targetor_gls_',lv,'_res.csv')
+    if(!file.exists(f)) next
+    res<-fread(f); res$Level<-toupper(lv)
+    dat<-rbind(dat, res, fill=TRUE)
+  }
+  if(is.null(dat) || nrow(dat) == 0) return(NULL)
+
+  dat[, `P.FDR` := p.adjust(P, method = 'fdr'), by = Level]   # FDR within level
+  dat$Panel<-'MAGMA'
+  dat$Reversal_Z<-dat$T                                       # magnitude Z for the heatmap (non-directional)
+
+  keep<-intersect(c('Panel','Level','Code','Name','N_Drugs','Estimate','SE','T','P','P.FDR','Direction','Reversal_Z'), names(dat))
+  dat<-dat[, ..keep]
+  setnames(dat, old=c('Code','Name','N_Drugs'),
+                new=c('ATC Code','ATC Description','N Drugs'), skip_absent=TRUE)
+  dat<-dat[order(dat$P),]
+  return(dat)
+}
+
+# Drug-level GLS ATC-class enrichment (DRUGSETS-style): valid, directional,
+# drug-level (same question as the legacy Wilcoxon). Reads the per-level GLS result
+# CSVs and keeps the coefficient + 95% CI. Returns NULL if the analysis wasn't run.
+read_twas_gsea_atc_gls<-function(config, gwas){
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  if(read_param(config = config, param = 'drug_targetor_atc_gls', return_obj = F) != "T") return(NULL)
+
+  # TWAS is EUR-only; the weights list is absent for a non-EUR GWAS -> skip.
+  weights_path<-paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt')
+  if(!file.exists(weights_path)) return(NULL)
+  weights<-scan(weights_path, what=character(), quiet=TRUE)
+  weights<-weights[!grepl('SPLIC',weights)]
+
+  dat<-NULL
+  for(w in weights){
+    for(lv in c('l2','l3','l4')){
+      f<-paste0(outdir,'/results/',gwas,'/twas/drugtargetor/twas_gsea_drugtargetor_gls_',lv,'_',w,'_res.csv')
+      if(!file.exists(f)) next
+      res<-fread(f); res$Panel<-w; res$Level<-toupper(lv)
+      dat<-rbind(dat, res, fill=TRUE)
+    }
+  }
+  if(is.null(dat) || nrow(dat) == 0) return(NULL)
+
+  dat[, `P.FDR` := p.adjust(P, method = 'fdr'), by = Level]   # cross-panel FDR within level
+  dat$Panel<-tidy_panel_names(dat$Panel)
+
+  keep<-intersect(c('Panel','Level','Code','Name','N_Drugs','Estimate','SE','CI_lo','CI_hi','P','P.FDR','Direction','Reversal_Z'), names(dat))
+  dat<-dat[, ..keep]
+  setnames(dat, old=c('Code','Name','N_Drugs'),
+                new=c('ATC Code','ATC Description','N Drugs'), skip_absent=TRUE)
+  dat<-dat[order(dat$P),]
+  return(dat)
+}
+
+# Drug-level VIF-OLS ATC-class enrichment (CAMERA-style): the recommended drug-level
+# test. Rides the same config flags as the GLS. Same column vocabulary as the GLS readers.
+read_magma_atc_vif<-function(config, gwas){
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  if(read_param(config = config, param = 'magma_drugtargetor_gls', return_obj = F) != "T") return(NULL)
+
+  dat<-NULL
+  for(lv in c('l2','l3','l4')){
+    f<-paste0(outdir,'/results/',gwas,'/magma/magma_drug_targetor_vif_',lv,'_res.csv')
+    if(!file.exists(f)) next
+    res<-fread(f); res$Level<-toupper(lv)
+    dat<-rbind(dat, res, fill=TRUE)
+  }
+  if(is.null(dat) || nrow(dat) == 0) return(NULL)
+
+  dat[, `P.FDR` := p.adjust(P, method = 'fdr'), by = Level]   # FDR within level
+  dat$Panel<-'MAGMA'
+  dat$Reversal_Z<-dat$T                                       # magnitude Z for the heatmap (non-directional)
+
+  keep<-intersect(c('Panel','Level','Code','Name','N_Drugs','Estimate','SE','T','P','P.FDR','Direction','Reversal_Z'), names(dat))
+  dat<-dat[, ..keep]
+  setnames(dat, old=c('Code','Name','N_Drugs'),
+                new=c('ATC Code','ATC Description','N Drugs'), skip_absent=TRUE)
+  dat<-dat[order(dat$P),]
+  return(dat)
+}
+
+read_twas_gsea_atc_vif<-function(config, gwas){
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  if(read_param(config = config, param = 'drug_targetor_atc_gls', return_obj = F) != "T") return(NULL)
+
+  # TWAS is EUR-only; the weights list is absent for a non-EUR GWAS -> skip.
+  weights_path<-paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt')
+  if(!file.exists(weights_path)) return(NULL)
+  weights<-scan(weights_path, what=character(), quiet=TRUE)
+  weights<-weights[!grepl('SPLIC',weights)]
+
+  dat<-NULL
+  for(w in weights){
+    for(lv in c('l2','l3','l4')){
+      f<-paste0(outdir,'/results/',gwas,'/twas/drugtargetor/twas_gsea_drugtargetor_vif_',lv,'_',w,'_res.csv')
+      if(!file.exists(f)) next
+      res<-fread(f); res$Panel<-w; res$Level<-toupper(lv)
+      dat<-rbind(dat, res, fill=TRUE)
+    }
+  }
+  if(is.null(dat) || nrow(dat) == 0) return(NULL)
+
+  dat[, `P.FDR` := p.adjust(P, method = 'fdr'), by = Level]   # cross-panel FDR within level
+  dat$Panel<-tidy_panel_names(dat$Panel)
+
+  keep<-intersect(c('Panel','Level','Code','Name','N_Drugs','Estimate','SE','CI_lo','CI_hi','P','P.FDR','Direction','Reversal_Z'), names(dat))
+  dat<-dat[, ..keep]
+  setnames(dat, old=c('Code','Name','N_Drugs'),
+                new=c('ATC Code','ATC Description','N Drugs'), skip_absent=TRUE)
+  dat<-dat[order(dat$P),]
+  return(dat)
+}
+
+# Per-gene evidence behind the drug/ATC associations (membership, TWAS Z,
+# contribution, source/activity provenance) for the Shiny drill-down. One .rds per
+# panel produced by drug_targetor_gene_evidence.R; combined across panels here.
+read_drug_targetor_evidence<-function(config, gwas){
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  if(read_param(config = config, param = 'twas_gsea_drugtargetor', return_obj = F) != "T") return(NULL)
+
+  # TWAS is EUR-only; the weights list is absent for a non-EUR GWAS -> skip.
+  weights_path<-paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt')
+  if(!file.exists(weights_path)) return(NULL)
+  weights<-scan(weights_path, what=character(), quiet=TRUE)
+  weights<-weights[!grepl('SPLIC',weights)]
+
+  drug<-NULL; cls<-NULL; dsum<-NULL; csum<-NULL
+  for(w in weights){
+    f<-paste0(outdir,'/results/',gwas,'/twas/drugtargetor/twas_gsea_drugtargetor_evidence_',w,'.rds')
+    if(!file.exists(f)) next
+    ev<-readRDS(f)
+    pn<-tidy_panel_names(w)
+    if(!is.null(ev$drug_evidence)  && nrow(ev$drug_evidence)){  ev$drug_evidence$Panel<-pn;  drug<-rbind(drug, ev$drug_evidence, fill=TRUE) }
+    if(!is.null(ev$class_evidence) && nrow(ev$class_evidence)){ e<-ev$class_evidence; e$Panel<-pn; if('level' %in% names(e)){setnames(e,'level','Level'); e$Level<-toupper(e$Level)}; cls<-rbind(cls, e, fill=TRUE) }
+    if(!is.null(ev$drug_summary)   && nrow(ev$drug_summary)){   ev$drug_summary$Panel<-pn;   dsum<-rbind(dsum, ev$drug_summary, fill=TRUE) }
+    if(!is.null(ev$class_summary)  && nrow(ev$class_summary)){  s<-ev$class_summary; s$Panel<-pn; if('level' %in% names(s)){setnames(s,'level','Level'); s$Level<-toupper(s$Level)}; csum<-rbind(csum, s, fill=TRUE) }
+  }
+  if(is.null(drug) && is.null(cls)) return(NULL)
+  list(drug=drug, class=cls, drug_summary=dsum, class_summary=csum)
+}
+
+# Per-gene evidence behind the MAGMA DrugTargetor drug enrichment: for each drug,
+# its target genes with the gene's MAGMA gene-level association (ZSTAT/P), for the
+# Shiny drill-down. Computed here at packaging time (no separate rule) from the
+# MAGMA gene-level output + the raw drug DB + the gene-location map. Membership is
+# binary (target vs not); MAGMA is non-directional, so there is no signed
+# contribution (contribution = ZSTAT). Genome-wide (Panel = "MAGMA"). Returns NULL
+# if the MAGMA DrugTargetor analysis wasn't run.
+read_magma_drug_targetor_evidence<-function(config, gwas){
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  resdir <- read_param(config = config, param = 'resdir', return_obj = F)
+  if(read_param(config = config, param = 'magma_drugtargetor', return_obj = F) != "T") return(NULL)
+
+  gf <- paste0(outdir,'/results/',gwas,'/magma/magma_gene_level.genes.out')
+  db_f <- paste0(resdir,'/data/drug_targetor/wholedatabase_for_targetor')
+  loc_f <- paste0(resdir,'/data/magma/NCBI37.3.gene.loc')
+  if(!file.exists(gf) || !file.exists(db_f) || !file.exists(loc_f)) return(NULL)
+
+  # MAGMA per-gene ZSTAT/P (GENE = Entrez) -> attach gene symbol via the gene-loc map.
+  loc <- fread(loc_f, header = FALSE)
+  loc <- unique(loc[, .(GENE = as.character(V1), gene = V6)])
+  mg <- fread(gf)
+  mg[, GENE := as.character(GENE)]
+  mg <- merge(mg[, .(GENE, MAGMA.Z = ZSTAT, MAGMA.P = P)], loc, by = 'GENE')
+  mg <- unique(mg[is.finite(MAGMA.Z)], by = 'gene')
+
+  # Raw drug->gene targets (symbol), restricted to the gene universe; keep provenance.
+  db <- fread(db_f, sep = '\t', header = TRUE)
+  db <- db[gene %in% loc$gene]
+  db[, drug_name := sub('.*NAME:([^|]+)\\|.*', '\\1', atc)]
+  dg <- db[, .(activity = paste(sort(unique(activity_type)), collapse = '; '),
+               source   = paste(sort(unique(source)),        collapse = '; ')),
+           by = .(drug_name, gene)]
+
+  drug_summary <- dg[, .(n_target = .N), by = drug_name]
+  dge <- merge(dg, mg, by = 'gene')                 # MAGMA-scored members only
+  if(nrow(dge) == 0) return(NULL)
+  dge[, `:=`(membership = 1L, contribution = MAGMA.Z)]
+  drug_summary <- merge(drug_summary, dge[, .(n_modelled = .N), by = drug_name],
+                        by = 'drug_name', all.x = TRUE)
+  drug_summary[is.na(n_modelled), n_modelled := 0L]
+  drug_summary[, Panel := 'MAGMA']
+
+  drug <- dge[order(-MAGMA.Z)][, head(.SD, 50L), by = drug_name][
+    , .(drug_name, gene, membership, activity, source,
+        MAGMA.Z = round(MAGMA.Z, 3), MAGMA.P, contribution = round(contribution, 3))]
+  drug[, Panel := 'MAGMA']
+
+  list(drug = drug, drug_summary = drug_summary)
+}
+
 read_twas_gsea_cmap_drug<-function(config, gwas){
   # Per-signature CMAP TWAS-GSEA results, one row per
   # (cmap_name x cell_iname x pert_itime x pert_idose x weight panel).
@@ -721,7 +1180,10 @@ read_twas_gsea_cmap_drug<-function(config, gwas){
   dat<-NULL
 
   if(read_param(config = config, param = 'twas_gsea_cmap', return_obj = F) == "T"){
-    weights<-scan(paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt'), what=character(), quiet=TRUE)
+    # TWAS is EUR-only; the weights list is absent for a non-EUR GWAS -> skip.
+    weights_path<-paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt')
+    if(!file.exists(weights_path)) return(NULL)
+    weights<-scan(weights_path, what=character(), quiet=TRUE)
     weights<-weights[!grepl('SPLIC',weights)]
 
     for(i in weights){
@@ -764,7 +1226,10 @@ read_twas_gsea_cmap_moa<-function(config, gwas){
   dat<-NULL
 
   if(read_param(config = config, param = 'twas_gsea_cmap', return_obj = F) == "T"){
-    weights<-scan(paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt'), what=character(), quiet=TRUE)
+    # TWAS is EUR-only; the weights list is absent for a non-EUR GWAS -> skip.
+    weights_path<-paste0(outdir,'/results/',gwas,'/twas/list_of_weights.txt')
+    if(!file.exists(weights_path)) return(NULL)
+    weights<-scan(weights_path, what=character(), quiet=TRUE)
     weights<-weights[!grepl('SPLIC',weights)]
 
     for(i in weights){
@@ -818,7 +1283,9 @@ read_magma_drug<-function(config, gwas){
 
     atc_labels<-atc[nchar(atc$Code) == 4,]
 
-    dat<-fread(paste0(outdir,'/results/',gwas,'/magma/magma_drug_targetor.clean.csv'))
+    magma_drug_path<-paste0(outdir,'/results/',gwas,'/magma/magma_drug_targetor.clean.csv')
+    if(!file.exists(magma_drug_path)) return(NULL)   # MAGMA is EUR-only
+    dat<-fread(magma_drug_path)
     dat<-dat[order(dat$P),]
     dat$P.FDR<-p.adjust(dat$P, method='fdr')
 
@@ -833,7 +1300,7 @@ read_magma_drug<-function(config, gwas){
     dat<-dat[,c("NAME","NGENES","BETA","SE","P","P.FDR",'ATC_code','ATC_desc') , with=F]
     names(dat)<-c('Name','N Genes',"BETA","SE",'P','P.FDR','ATC Code','ATC Description')
 
-    dat$ChEMBL<-paste0('<a href="https://www.ebi.ac.uk/chembl/g/#search_results/all/query=',dat$Name,'">','Link','</a>')
+    dat$ChEMBL<-paste0('<a href="https://www.ebi.ac.uk/chembl/search_results/',utils::URLencode(as.character(dat$Name), reserved = TRUE),'" target="_blank" rel="noopener noreferrer">Link</a>')
 
   }
 
@@ -844,6 +1311,81 @@ insert_atc_desc <- function(x, replacement_df) {
   idx <- match(x, replacement_df$Code)
   x <- replacement_df$Name[idx]
   return(x)
+}
+
+# ---------------------------------------------------------------------------
+# Pathway enrichment (MSigDB-style .gmt files, per-primary GWAS)
+#
+# The pipeline runs MAGMA gene-set analysis and non-directional TWAS-GSEA
+# against every *.gmt in pathway_gmt_dir. Cleaned per-gmt CSVs land under
+# results/{gwas}/{magma,twas}/pathway/{gmt}/. The bundle reader here pools
+# rows across every gmt (and every TWAS panel) and applies BH-FDR once so
+# the correction accounts for the full multiple-testing burden.
+# ---------------------------------------------------------------------------
+
+read_pathway_magma <- function(config, gwas){
+  if (read_param(config = config, param = 'magma_pathway',
+                 return_obj = FALSE) != 'T') return(NULL)
+  outdir <- read_param(config = config, param = 'outdir', return_obj = FALSE)
+  base   <- file.path(outdir, 'results', gwas, 'magma', 'pathway')
+  if (!dir.exists(base)) return(NULL)
+  gmts <- list.dirs(base, recursive = FALSE, full.names = FALSE)
+  if (length(gmts) == 0L) return(NULL)
+
+  rows <- list()
+  for (g in gmts) {
+    fp <- file.path(base, g, 'magma_pathway.clean.csv')
+    if (!file.exists(fp)) next
+    d <- fread(fp)
+    if (nrow(d) == 0L) next
+    d[, Gmt := g]
+    rows[[length(rows) + 1L]] <- d
+  }
+  if (length(rows) == 0L) return(NULL)
+
+  dat <- rbindlist(rows, use.names = TRUE, fill = TRUE)
+  # Pooled FDR across every gene set in every gmt for this primary.
+  dat[, P.FDR := p.adjust(P, method = 'fdr')]
+  setcolorder(dat, c('Name', 'Gmt', 'NGENES', 'BETA', 'SE', 'P', 'P.FDR'))
+  setnames(dat, 'NGENES', 'N Genes')
+  setorder(dat, P)
+  as.data.frame(dat)
+}
+
+read_pathway_twas_gsea <- function(config, gwas){
+  if (read_param(config = config, param = 'twas_gsea_pathway',
+                 return_obj = FALSE) != 'T') return(NULL)
+  outdir <- read_param(config = config, param = 'outdir', return_obj = FALSE)
+  base   <- file.path(outdir, 'results', gwas, 'twas', 'pathway')
+  if (!dir.exists(base)) return(NULL)
+  gmts <- list.dirs(base, recursive = FALSE, full.names = FALSE)
+  if (length(gmts) == 0L) return(NULL)
+
+  rows <- list()
+  for (g in gmts) {
+    csvs <- list.files(file.path(base, g),
+                       pattern = "^twas_gsea_pathway_nondir_.*\\.clean\\.csv$",
+                       full.names = TRUE)
+    for (fp in csvs) {
+      d <- fread(fp)
+      if (nrow(d) == 0L) next
+      panel <- sub("\\.clean\\.csv$", "",
+                   sub("^twas_gsea_pathway_nondir_", "", basename(fp)))
+      d[, Panel := panel]
+      d[, Gmt   := g]
+      rows[[length(rows) + 1L]] <- d
+    }
+  }
+  if (length(rows) == 0L) return(NULL)
+
+  dat <- rbindlist(rows, use.names = TRUE, fill = TRUE)
+  dat[, P.FDR := p.adjust(P, method = 'fdr')]
+  # Present tidy Panel labels the same way read_twas_gsea_drug does.
+  dat[, Panel := tidy_panel_names(Panel)]
+  setcolorder(dat, c('Name', 'Panel', 'Gmt', 'N',
+                     'Estimate', 'SE', 'Z', 'P', 'P.FDR'))
+  setorder(dat, P)
+  as.data.frame(dat)
 }
 
 read_gcsc<-function(config, gwas){
@@ -861,7 +1403,9 @@ read_gcsc<-function(config, gwas){
 
     atc_labels<-atc[nchar(atc$Code) == 4,]
 
-    dat<-fread(paste0(outdir,'/results/',gwas,'/gcsc/',gwas,'_drugtargetor_gcsc_res.txt'))
+    gcsc_path<-paste0(outdir,'/results/',gwas,'/gcsc/',gwas,'_drugtargetor_gcsc_res.txt')
+    if(!file.exists(gcsc_path)) return(NULL)   # GCSC rides FUSION (EUR-only)
+    dat<-fread(gcsc_path)
     dat$Drug<-paste(toupper(substr(dat$Drug, 1, 1)), substr(dat$Drug, 2, nchar(dat$Drug)), sep="")
 
     dat<-dat[order(dat$P),]
@@ -879,7 +1423,7 @@ read_gcsc<-function(config, gwas){
     dat<-dat[,c("Drug","Enrichment","SE","Z","P","P.FDR",'ATC_code','ATC_desc') , with=F]
     names(dat)<-c('Name',"Enrichment","SE","Z","P","P.FDR",'ATC Code','ATC Description')
 
-    dat$ChEMBL<-paste0('<a href="https://www.ebi.ac.uk/chembl/g/#search_results/all/query=',dat$Name,'">','Link','</a>')
+    dat$ChEMBL<-paste0('<a href="https://www.ebi.ac.uk/chembl/search_results/',utils::URLencode(as.character(dat$Name), reserved = TRUE),'" target="_blank" rel="noopener noreferrer">Link</a>')
   }
   return(dat)
 }
@@ -892,11 +1436,20 @@ read_magma_drug_atc<-function(config, gwas){
 
   if(read_param(config = config, param = 'magma_drugtargetor', return_obj = F) == "T"){
 
-    dat<-fread(paste0(outdir,'/results/',gwas,'/magma/magma_drug_targetor_atc_res.csv'))
-    dat$P.FDR<-p.adjust(dat$P, method = 'fdr')
+    for(lv in c('l2','l3','l4')){
+      p<-paste0(outdir,'/results/',gwas,'/magma/magma_drug_targetor_atc_',lv,'_res.csv')
+      if(!file.exists(p)) next
+      d<-fread(p)
+      if(nrow(d)==0) next
+      d$Level<-toupper(lv)
+      dat<-rbind(dat, d, fill=TRUE)
+    }
+    if(is.null(dat) || nrow(dat)==0) return(NULL)   # MAGMA is EUR-only
 
-    dat<-dat[,c("ATC","N","P","P.FDR","Name"), with=F]
-    names(dat)<-c("ATC Code","N Drugs","P","P.FDR","ATC Description")
+    dat[, `P.FDR` := p.adjust(P, method = 'fdr'), by = Level]   # FDR within each ATC level
+
+    dat<-dat[,c("ATC","Level","N","P","P.FDR","Name"), with=F]
+    names(dat)<-c("ATC Code","Level","N Drugs","P","P.FDR","ATC Description")
 
     dat<-dat[order(dat$P),]
 
@@ -912,7 +1465,9 @@ read_gcsc_atc<-function(config, gwas){
 
   if(read_param(config = config, param = 'gcsc', return_obj = F) == "T"){
 
-    dat<-fread(paste0(outdir,'/results/',gwas,'/gcsc/',gwas,'_drugtargetor_gcsc_res_atc.csv'))
+    gcsc_atc_path<-paste0(outdir,'/results/',gwas,'/gcsc/',gwas,'_drugtargetor_gcsc_res_atc.csv')
+    if(!file.exists(gcsc_atc_path)) return(NULL)   # GCSC rides FUSION (EUR-only)
+    dat<-fread(gcsc_atc_path)
 
     dat$P.FDR<-p.adjust(dat$P, method = 'fdr')
 
@@ -937,8 +1492,13 @@ read_magma_tissue<-function(config, gwas, type){
 
     if(type == 'specific'){
 
+      # Tissue-specificity MAGMA is EUR-only; for a non-EUR GWAS the output is
+      # absent, so skip rather than error (grep on a missing file).
+      gsa_out_path<-paste0(outdir,"/results/",gwas,'/magma/magma_tissue_spec.gsa.out')
+      if(!file.exists(gsa_out_path)) return(NULL)
+
       # Read in the MAGMA gene property enrichment results
-      property_enrich<-fread(cmd=paste0("grep -v '^#' ",outdir,"/results/",gwas,'/magma/magma_tissue_spec.gsa.out'))
+      property_enrich<-fread(cmd=paste0("grep -v '^#' ",gsa_out_path))
 
       # Insert FULL_NAME column if not present
       if(all(names(property_enrich) != 'FULL_NAME')){
@@ -975,4 +1535,52 @@ read_magma_tissue<-function(config, gwas, type){
     }
   }
   return(dat)
+}
+
+# ---- PoPS / coding annotation / CALDERA blocks ------------------------------
+
+# PoPS gene prioritisation: per-gene ENSGID + PoPS_Score (+ symbol via biomart),
+# sorted best-first. NULL when pops is off or no output for this GWAS.
+read_pops <- function(config, gwas){
+  if(read_param(config = config, param = 'pops', return_obj = F) != "T") return(NULL)
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  resdir <- read_param(config = config, param = 'resdir', return_obj = F)
+  f <- paste0(outdir, '/results/', gwas, '/pops/', gwas, '.GW.pops.preds')
+  if(!file.exists(f)) return(NULL)
+  dat <- fread(f)
+  if(!all(c('ENSGID','PoPS_Score') %in% names(dat))) return(NULL)
+  dat <- dat[, c('ENSGID','PoPS_Score'), with = FALSE]
+  bpath <- paste0(resdir, '/data/biomart/biomart_genes_grch37.tsv')
+  if(file.exists(bpath)){
+    bm <- tryCatch(unique(fread(bpath, select = c('ensembl_gene_id','external_gene_name'))),
+                   error = function(e) NULL)
+    if(!is.null(bm)){
+      dat <- merge(dat, bm, by.x = 'ENSGID', by.y = 'ensembl_gene_id', all.x = TRUE, sort = FALSE)
+      setnames(dat, 'external_gene_name', 'Gene')
+    }
+  }
+  if(!('Gene' %in% names(dat))) dat$Gene <- NA_character_
+  dat <- dat[order(-dat$PoPS_Score), c('ENSGID','Gene','PoPS_Score'), with = FALSE]
+  as.data.frame(dat)
+}
+
+# Credible-set coding annotation: per-cs summary + per-variant long table.
+# NULL when credset_coding_annot is off or no output for this GWAS.
+read_credset_coding <- function(config, gwas){
+  if(read_param(config = config, param = 'credset_coding_annot', return_obj = F) != "T") return(NULL)
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  s <- paste0(outdir, '/results/', gwas, '/finemap/', gwas, '.GW.credset_coding_summary.csv')
+  l <- paste0(outdir, '/results/', gwas, '/finemap/', gwas, '.GW.credset_coding.csv')
+  if(!file.exists(s)) return(NULL)
+  list(summary  = fread(s),
+       variants = if(file.exists(l)) fread(l) else NULL)
+}
+
+# CALDERA per-credible-set gene probabilities. NULL when caldera is off/absent.
+read_caldera <- function(config, gwas){
+  if(read_param(config = config, param = 'caldera', return_obj = F) != "T") return(NULL)
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  f <- paste0(outdir, '/results/', gwas, '/caldera/', gwas, '.GW.caldera.csv')
+  if(!file.exists(f)) return(NULL)
+  fread(f)
 }

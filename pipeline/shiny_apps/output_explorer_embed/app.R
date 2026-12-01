@@ -4,6 +4,7 @@ library(data.table)
 library(DT)
 library(grid)
 library(ggplot2)
+library(ggnewscale)   # second colour scale (MAGMA white→green alongside TWAS/PWAS blue→red)
 library(cowplot)
 library(shinythemes)
 library(shinycssloaders)
@@ -13,19 +14,62 @@ library(sass)
 library(memoise)
 library(jsonlite)
 library(colourpicker)
+library(ggrepel)   # used by mod_snp_assoc.R for Manhattan-plot gene labels
 
 # Load functions and modules
 source('functions.R')
 source('reader.R')
 for (f in list.files("R", full.names = TRUE, pattern = "\\.R$")) source(f)
 
-options(shiny.maxRequestSize = 600 * 1024 * 1024)
+# 150 MB cap: matches the 1 GB shinyapps.io RAM budget for an ALS-scale bundle
+# (see tests/memory_profile). Set as a default so a caller (e.g. the profile
+# harness, or a self-hosted deployment with more RAM) can lift it via
+# options(shiny.maxRequestSize=...) before runApp() without being clobbered.
+if (is.null(getOption("shiny.maxRequestSize"))) {
+  options(shiny.maxRequestSize = 150 * 1024 * 1024)
+}
 options(shiny.legacy.datatable = TRUE)
 
 # Define UI
 ui <- fluidPage(
 
   shinyjs::useShinyjs(),
+
+  # Preload feedback: when the viewer is opened from the dashboard with a
+  # ?job=<token> preload link, flag <html data-preloading> at parse time (before
+  # the body paints) so the loading overlay (see CSS + #gd-loading-overlay below)
+  # shows immediately — long before the resolve+open round-trip finishes — and
+  # masks the brief tab settling. Cleared when the bundle is ready
+  # (data-app-ready) or on a preload failure. A failsafe timeout drops it so the
+  # overlay can never stick forever.
+  tags$head(tags$script(HTML(paste(
+    "(function(){try{",
+    "  function arm(msg){",
+    "    var t=document.querySelector('#gd-loading-overlay .gd-loading-text');",
+    "    if (t && msg) t.textContent = msg;",
+    "    document.documentElement.setAttribute('data-preloading','1');",
+    "    setTimeout(function(){document.documentElement.removeAttribute('data-preloading');}, 60000);",
+    "  }",
+    "  if (new URLSearchParams(location.search).get('job')) { arm(); }",
+    "  // Clicking 'Use example data' has a few-seconds wait with no native",
+    "  // progress bar, so show the same overlay immediately for feedback.",
+    "  document.addEventListener('click', function(e){",
+    "    if (e.target.closest('#data_input-loadExample')) arm('Loading example data…');",
+    "  });",
+    "}catch(e){}})();",
+    sep = "\n"
+  )))),
+
+  # Utility class: hide the nav-tabs header row of an inner tabsetPanel
+  # when only one tab is meaningful (e.g. Multi-GWAS hidden on single-
+  # GWAS bundles). Applied via shinyjs::addClass from each module's
+  # server observer that watches selected_gwas_multi().
+  # Note: shiny's tabsetPanel(id=X) renders <ul id="X" class="nav nav-tabs">
+  # — the element with the id IS the ul itself, so the class hides it
+  # directly.
+  tags$head(tags$style(HTML(
+    "ul.nav-tabs.hide-inner-nav { display: none !important; }"
+  ))),
 
   # GenoDisc-web design tokens (light + dark) mirrored from the Django app's
   # _design_system.html so the two look congruent. Dark is the default; users
@@ -39,19 +83,42 @@ ui <- fluidPage(
                             "family=Inter+Tight:wght@400;500;600;700&",
                             "family=Montserrat:wght@500;600&",
                             "display=swap")),
-    # Pre-paint: restore saved theme before body renders (no flash).
+    # Pre-paint: restore theme before body renders (no flash). When embedded by
+    # the Django app a ?theme= param carries the parent's choice and wins over
+    # localStorage; a postMessage listener then tracks later parent toggles live.
     tags$script(HTML("
       (function () {
+        function apply(t) {
+          if (t === 'light') { document.documentElement.setAttribute('data-theme', 'light'); }
+          else if (t === 'dark') { document.documentElement.removeAttribute('data-theme'); }
+        }
         try {
-          if (localStorage.getItem('genodisc_theme') === 'light') {
-            document.documentElement.setAttribute('data-theme', 'light');
+          var qp = new URLSearchParams(location.search).get('theme');
+          if (qp === 'light' || qp === 'dark') {
+            apply(qp);
+          } else if (localStorage.getItem('genodisc_theme') === 'light') {
+            apply('light');
           }
         } catch (e) {}
+        window.addEventListener('message', function (e) {
+          var d = e.data;
+          if (!d || d.type !== 'genodisc-theme') return;
+          if (d.theme !== 'light' && d.theme !== 'dark') return;
+          apply(d.theme);
+          try { localStorage.setItem('genodisc_theme', d.theme); } catch (err) {}
+        });
       })();
     ")),
-    # Wire up the toggle button once the DOM is ready.
+    # Wire up the toggle button once the DOM is ready. In embed mode (embed=1)
+    # Django owns the single toggle, so hide this one.
     tags$script(HTML("
       document.addEventListener('DOMContentLoaded', function () {
+        try {
+          if (new URLSearchParams(location.search).get('embed') === '1') {
+            var tc = document.querySelector('.gd-theme-toggle');
+            if (tc) { tc.style.display = 'none'; }
+          }
+        } catch (e) {}
         var KEY = 'genodisc_theme';
         var btn = document.getElementById('themeToggle');
         if (!btn) return;
@@ -335,6 +402,17 @@ ui <- fluidPage(
       border-radius: 0 0 var(--gd-r-input) var(--gd-r-input);
       max-width: 1100px;
     }
+    /* Theme-aware caution box (amber accent), readable in both dark and light. */
+    .gd-warn {
+      background-color: rgba(243, 201, 105, 0.14);
+      border: 1px solid var(--gd-accent-2);
+      border-radius: var(--gd-r-input);
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      color: var(--gd-text);
+    }
+    .gd-warn strong { color: var(--gd-accent-2); }
+    .gd-warn ul { margin-bottom: 0; }
     .gd-details-intro {
       color: var(--gd-text-mute);
       font-size: 0.9em;
@@ -485,6 +563,28 @@ ui <- fluidPage(
       display: none !important;
     }
 
+    /* ===== Preload loading overlay =====
+       Full-screen while a dashboard preload (?job=) is resolving + opening, so the
+       user gets immediate feedback and the tab settling is hidden behind it. Shown
+       by the parse-time data-preloading flag; removed when data-app-ready is set
+       (bundle ready) or data-preloading is cleared (preload failed / failsafe). */
+    #gd-loading-overlay { display: none; }
+    html[data-preloading]:not([data-app-ready]) #gd-loading-overlay {
+      display: flex;
+      position: fixed; inset: 0; z-index: 2000;
+      flex-direction: column; align-items: center; justify-content: center;
+      background: var(--gd-bg);
+    }
+    #gd-loading-overlay .gd-spinner {
+      width: 42px; height: 42px; border: 4px solid var(--gd-border);
+      border-top-color: var(--gd-accent); border-radius: 50%;
+      animation: gd-spin 0.8s linear infinite;
+    }
+    #gd-loading-overlay .gd-loading-text {
+      margin-top: 16px; color: var(--gd-text); font-size: 15px;
+    }
+    @keyframes gd-spin { to { transform: rotate(360deg); } }
+
     /* ===== Plot outputs =====
        Round the corners of every plotOutput visually via overflow:hidden on
        the wrapper. The underlying <img> stays rectangular, so right-click →
@@ -541,9 +641,17 @@ ui <- fluidPage(
     )
   ),
 
+  tags$div(
+    id = "gd-loading-overlay",
+    tags$div(class = "gd-spinner"),
+    tags$div(class = "gd-loading-text", "Loading your results…")
+  ),
+
   tabsetPanel(id = "main_tabs",
     dataInputUI("data_input"),
+    overviewUI("overview"),
     gwasQcUI("gwas_qc"),
+    h2GencorUI("h2_gencor"),
     snpAssocUI("snp_assoc"),
     molAssocUI("mol_assoc"),
     enrichmentUI("enrichment"),
@@ -555,10 +663,16 @@ ui <- fluidPage(
 # Define server logic
 server <- function(input, output, session) {
 
-  # Hide all tabs except Data Input on startup
+  # Set once the downstream tabs are first revealed (see the config_flags
+  # observer), so the reveal + overlay-release happens exactly once on initial load.
+  app_revealed <- reactiveVal(FALSE)
+
+  # Hide all downstream tabs on startup (including the new Overview tab, which
+  # only appears once the user selects >= 2 GWAS).
   observeEvent(session$clientData, {
-    for (tab in c("GWAS QC", "SNP Associations", "Molecular Associations",
-                   "Enrichment Analysis", "References", "Configuration")) {
+    for (tab in c("Overview", "GWAS QC", "SNP-h² & rG", "SNP Associations",
+                   "Molecular Associations", "Enrichment Analysis",
+                   "References", "Configuration")) {
       hideTab("main_tabs", tab)
     }
   }, once = TRUE)
@@ -577,9 +691,25 @@ server <- function(input, output, session) {
     gd_config(shared$gwas_data())$gwas_list
   })
 
+  # Manhattan + QQ are always-on QC diagnostics stored in the gwas_qc block, so
+  # the Manhattan plot (which lives under the SNP Associations tab) must show
+  # even when no clumping / COJO / fine-mapping ran. Detect it in the loaded
+  # bundle — covers modern bundles (manhattan_data) and the legacy PNG fallback.
+  has_manhattan <- reactive({
+    req(shared$gwas_data())
+    for (g in gwas_list()) {
+      qc <- tryCatch(gd_read(shared$gwas_data(), g, "gwas_qc"),
+                     error = function(e) NULL)
+      if (!is.null(qc$manhattan_data) ||
+          !is.null(qc$manhattan_plot_unlabelled_base64)) return(TRUE)
+    }
+    FALSE
+  })
+
   # Show relevant tabs when data loads
   observeEvent(config_flags(), {
     cf <- config_flags()
+    showTab("main_tabs", "Overview")
     showTab("main_tabs", "GWAS QC")
     showTab("main_tabs", "References")
     showTab("main_tabs", "Configuration")
@@ -587,21 +717,77 @@ server <- function(input, output, session) {
     toggle <- function(tab, cond) {
       if (cond) showTab("main_tabs", tab) else hideTab("main_tabs", tab)
     }
-    toggle("SNP Associations", any(cf$clump, cf$cojo, cf$finemap))
-    toggle("Molecular Associations", cf$mol_assoc)
-    toggle("Enrichment Analysis", any(cf$magma_drugtargetor, cf$gcsc, cf$twas_gsea_drugtargetor, cf$twas_gsea_drugtargetor_nondirectional, cf$tissue_magma))
+    toggle("SNP-h² & rG", any(cf$ldsc, cf$ldsc_gencor, cf$sbayesrc_r, cf$sumher))
+    toggle("SNP Associations", any(cf$clump, cf$cojo, cf$finemap) || isTRUE(has_manhattan()))
+    # Effector-gene views now live INSIDE the Molecular Associations tab, so
+    # that tab must also show when only effector analyses ran (e.g. credible-set
+    # coding alone, which needs finemap but not a molecular-association method).
+    toggle("Molecular Associations", cf$mol_assoc || isTRUE(cf$effector))
+    toggle("Enrichment Analysis", any(cf$magma_drugtargetor, cf$gcsc, cf$twas_gsea_drugtargetor, cf$twas_gsea_drugtargetor_nondirectional, cf$tissue_magma, cf$pathway))
 
-    # Release the CSS-level hide of downstream tabs now that Shiny has
-    # decided which of them should be visible for the loaded bundle.
-    shinyjs::runjs("document.documentElement.setAttribute('data-app-ready', '1');")
+    # Release the CSS-level hide of downstream tabs (and the preload overlay,
+    # which keys off data-app-ready) only AFTER the showTab/hideTab messages from
+    # this flush have reached and been applied by the client. showTab/hideTab and
+    # this shinyjs call travel on different channels, so setting the flag inline
+    # lets the guard lift before the hides land — flashing every tab in, then
+    # dropping some. session$onFlushed fires after the current flush is sent, so
+    # the reveal goes out in the NEXT flush, strictly after the tab visibility is
+    # applied. Guarded to run only on the first (initial-load) resolution.
+    if (!app_revealed()) {
+      app_revealed(TRUE)
+      session$onFlushed(function() {
+        shinyjs::runjs("requestAnimationFrame(function(){document.documentElement.setAttribute('data-app-ready','1');});")
+      }, once = TRUE)
+    }
+  })
+
+  # ---- Comparison mode plumbing ----
+
+  # Overview tab is shown alongside GWAS QC / References / Configuration when
+  # the bundle loads (see the config_flags observer above). It works for
+  # single-GWAS bundles too — the QC and yield tables just render a single
+  # row — so there's no per-mode show/hide here anymore.
+
+  # GWAS QC stays visible in both modes. In compare mode, QC Summary
+  # renders as a wide table (one column per GWAS); MAF / QQ / Log
+  # sub-tabs are hidden inside the module.
+
+  # Cross-GWAS long tibble; rebuilds only when the bundle or the GWAS set
+  # changes, not when per-view filter inputs change.
+  comparison_long <- reactive({
+    req(shared$gwas_data())
+    req(length(shared$selected_gwas_multi()) >= 1)
+    build_comparison_long(shared$gwas_data(),
+                           shared$selected_gwas_multi(),
+                           entity_types = c("tissue", "atc", "gene",
+                                             "locus", "drug", "cmap"))
   })
 
   # Wire up all modules
-  gwasQcServer("gwas_qc", shared$gwas_data, shared$selected_gwas, gwas_list, config_flags)
-  snpAssocServer("snp_assoc", shared$gwas_data, shared$selected_gwas, config_flags)
-  molAssocServer("mol_assoc", shared$gwas_data, shared$selected_gwas, config_flags)
-  enrichmentServer("enrichment", shared$gwas_data, shared$selected_gwas, config_flags)
-  referencesServer("references")
+  overviewServer("overview", shared$gwas_data, shared$selected_gwas_multi,
+                  shared$comparison_mode, comparison_long)
+  gwasQcServer("gwas_qc", shared$gwas_data, shared$selected_gwas, gwas_list, config_flags,
+                selected_gwas_multi = shared$selected_gwas_multi,
+                comparison_mode     = shared$comparison_mode)
+  h2GencorServer("h2_gencor", shared$gwas_data, shared$selected_gwas,
+                  gwas_list, config_flags,
+                  selected_gwas_multi = shared$selected_gwas_multi,
+                  comparison_mode     = shared$comparison_mode)
+  snpAssocServer("snp_assoc", shared$gwas_data, shared$selected_gwas, config_flags,
+                  selected_gwas_multi = shared$selected_gwas_multi,
+                  comparison_mode     = shared$comparison_mode,
+                  comparison_long     = comparison_long)
+  molAssocServer("mol_assoc", shared$gwas_data, shared$selected_gwas, config_flags,
+                  selected_gwas_multi = shared$selected_gwas_multi,
+                  comparison_mode     = shared$comparison_mode,
+                  comparison_long     = comparison_long)
+  enrichmentServer("enrichment", shared$gwas_data, shared$selected_gwas, config_flags,
+                    selected_gwas_multi = shared$selected_gwas_multi,
+                    comparison_mode     = shared$comparison_mode,
+                    comparison_long     = comparison_long)
+  effectorServer("effector", shared$gwas_data, shared$selected_gwas, config_flags,
+                  selected_gwas_multi = shared$selected_gwas_multi)
+  referencesServer("references", shared$gwas_data)
   configurationServer("configuration", shared$gwas_data)
 }
 

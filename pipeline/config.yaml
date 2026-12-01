@@ -23,6 +23,18 @@ rosmap_smr: NA
 # Chromosomes to analyse (default: all autosomes)
 chromosomes: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]
 
+# P-value threshold below which QC-removed variants are recorded per-variant in
+# <gwas>.cleaned.removed.gz (keeps the file small). Also feeds the lost-signal summary.
+removed_p_thresh: 1.0e-5
+
+# GWAS QC thresholds passed to GenoUtils sumstat_cleaner.R (--info/--maf/--maf_diff).
+# info: drop variants with INFO < info. maf: drop variants with reported OR reference
+# MAF < maf. maf_diff: drop variants whose reported vs reference MAF differ by > maf_diff.
+# These match the cleaner's own defaults, so omitting them reproduces prior behaviour.
+info: 0.9
+maf: 0.01
+maf_diff: 0.2
+
 ############
 # Specify desired output
 ############
@@ -30,11 +42,88 @@ chromosomes: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]
 # Identify independent significant SNPs using clumping
 clump: F
 
-# Perform COJO analysis
+# Perform COJO analysis (GCTA-COJO)
 cojo: F
+
+# Perform COJO analysis with Manc-COJO (flag: manc_cojo; see rules/sumstat_qc.smk).
+# Reproduces GCTA-COJO's single-ancestry stepwise selection but is much faster. It
+# runs ALONGSIDE GCTA-COJO (independent of `cojo`; set both T to compare) - Manc-COJO
+# is the COJO method the website requests and, when enabled, is the one packaged into
+# the results bundle / viewer (snp_assoc$cojo, scripts/package_results.R); GCTA-COJO
+# (`cojo`) is retained for internal comparison.
+# Uses the same per-GWAS 1KG+HGDP reference as GCTA-COJO (EUR/population column) and
+# a staged binary (download_manc_cojo). Results are written to
+# {outdir}/results/{gwas}/manc_cojo/ and are packaged when manc_cojo is enabled.
+manc_cojo: F
 
 # Perform SNP finemapping analysis
 finemap: F
+
+# Run GCTB SBayesRC to estimate SNP-heritability and polygenicity (number of
+# non-zero-effect variants). Genome-wide; LD reference picked by the per-GWAS
+# population column. Only EUR/EAS/AFR have published references; other
+# populations are skipped. NOT a fine-mapping output.
+sbayesrc: F
+
+# SBayesRC reference data. NA = use the copies staged in resdir by
+# download_sbayesrc_ref / download_sbayesrc_annot (from the official GCTB site).
+# Set an explicit path to reuse an existing copy instead of downloading.
+# sbayesrc_ldref: directory holding per-population eigen-decomposed LD, i.e.
+#   <sbayesrc_ldref>/<POP>/{ldm.info,snp.info,block*.eigen.bin}.
+# sbayesrc_annot: GCTB functional annotation file (header: SNP Intercept ...).
+sbayesrc_ldref: NA
+sbayesrc_annot: NA
+
+# SBayesRC MCMC controls (explicit for reproducibility; see scripts/sbayesrc.R).
+# threads: the MCMC (1 chain) dominates runtime and barely scales past ~4 cores
+# (measured: 10 threads used only ~4.3), so 4 is the sensible default.
+sbayesrc_threads: 4
+sbayesrc_seed: 1
+sbayesrc_chain_length: 3000
+sbayesrc_burn_in: 1000
+
+# Alternative SBayesRC via the SBayesRC R package (flag: sbayesrc_r; see
+# rules/sbayesrc_r.smk). Same SNP-h2 + polygenicity output as `sbayesrc`, but
+# using the R package (tidy->impute->sbayesrc, OpenMP-multithreaded) over the
+# SBayesRC-author eigen-LD panel -- typically faster. EUR/EAS/AFR only.
+sbayesrc_r: F
+
+# sbayesrc_r reference data. NA = use the copies staged in resdir by
+# download_sbayesrc_r_ref (eigen-LD) + the shared sbayesrc_annot. Set an explicit
+# path to reuse an existing copy (e.g. GenoPred's staged refs on CREATE).
+sbayesrc_r_ldref: NA
+sbayesrc_r_annot: NA
+
+# sbayesrc_r controls. threads drive OpenMP (OMP_NUM_THREADS); 10 matches GenoPred.
+sbayesrc_r_threads: 10
+sbayesrc_r_seed: 1
+
+# LDAK SumHer SNP-heritability (flag: sumher; see rules/sumher.smk). A THIRD,
+# independent SNP-h2 estimator alongside LDSC and SBayesRC, using LDAK's SumHer
+# with the BLD-LDAK model over pre-computed HapMap3 tagging files. Genome-wide;
+# the tagging file is picked by the per-GWAS population (EUR->gbr, EAS->eas,
+# SAS->sas, AFR->afr; AMR is skipped). Observed scale only. SumHer, LDSC and
+# SBayesRC assume different heritability models, so estimates are not expected
+# to agree.
+sumher: F
+
+# SumHer reference data. NA = use the copies staged in resdir by download_ldak
+# (the LDAK binary) + download_sumher_tagging (BLD-LDAK HapMap3 tagging files,
+# from dougspeed.com). Set an explicit path to reuse an existing copy.
+# sumher_ref:  base dir holding <ldakpop>/bld.ldak.hapmap.<ldakpop>.tagging.
+# sumher_ldak: the LDAK executable (ldak7.01.linux, pinned to a commit SHA).
+sumher_ref: NA
+sumher_ldak: NA
+
+# SumHer controls. cutoff = --cutoff: excludes predictors whose effect implies
+# an outsized per-SNP heritability (large-effect loci bias heritability models);
+# 0.01 is LDAK's default. max_missing = warn threshold for the fraction of
+# tagging predictors absent after GenoDisc QC (LDAK's author advises <0.2 for the
+# pre-computed taggings). threads drives --max-threads (SumHer from a pre-computed
+# tagfile is light, so 1 is enough).
+sumher_cutoff: 0.01
+sumher_max_missing: 0.2
+sumher_threads: 1
 
 # Estimate SNP-heritability and intercept using LD score regression
 ldsc: F
@@ -43,11 +132,23 @@ ldsc: F
 # Path to a gwas_list-format file of already-munged secondary GWAS.
 gencor_gwas_list: NA
 
+# Within-primary-list bivariate LDSC rG (requires ldsc: T).
+# T/F. When T, computes rG among every pair of EUR GWAS in gwas_list;
+# self-pairs and non-EUR primaries are skipped. Independent of
+# gencor_gwas_list: either or both may be enabled in the same run.
+gencor_within_gwas_list: F
+
 # MAGMA gene associations analysis
 magma_gene: F
 
 # MAGMA gene set enrichment analysis using DrugTargetor sets
 magma_drugtargetor: F
+
+# Drug-level model-based ATC enrichment on the MAGMA per-drug results. Enables BOTH the
+# VIF-OLS test (CAMERA-style; Wu & Smyth 2012) and the GLS test (DRUGSETS-style;
+# Bell et al. 2022) -- correlation-aware aggregations alongside the MAGMA Wilcoxon (rank-sum).
+# Requires magma_drugtargetor: T. See docs/atc_enrichment_estimator_validation.Rmd.
+magma_drugtargetor_gls: F
 
 # TWAS using FUSION and PsychENCODE panel
 twas_panel_psychencode: F
@@ -61,6 +162,17 @@ gtex_weights: []
 # Specify TWAS FUSION non-GTEx panels
 non_gtex_weights: []
 
+# TWAS using the fetal-brain gene-level FUSION panel (Bray & Pain 2020,
+# figshare 11637036; 12-19 PCW, N=120, Ensembl gene IDs). Flows through like any
+# gene panel (HapMap3 LD reference).
+twas_panel_fetal_brain: F
+
+# TWAS using the HERV retrotranscriptome FUSION panel (Duarte, Pain et al. 2024,
+# figshare 22179655; adult DLPFC/CMC, EUR N=563). HERV features ONLY (1238);
+# uses the dense '.fusion.' LD reference and is excluded from gene-based
+# downstream (TWAS-GSEA/DrugTargetor) with its own separate FDR.
+twas_panel_herv: F
+
 # Specify external TWAS panels in FUSION format
 external_weights: F
 external_weights_pos_path: []
@@ -73,6 +185,41 @@ twas_gsea_drugtargetor: F
 
 # TWAS-GSEA gene set enrichment using DrugTargetor, non-directional (uses full .gmt; comparable to MAGMA)
 twas_gsea_drugtargetor_nondirectional: F
+
+# Drug-level model-based ATC-class drug enrichment for TWAS-GSEA. Enables BOTH the
+# VIF-OLS test (CAMERA-style; Wu & Smyth 2012) and the GLS test (DRUGSETS-style; Bell et al. 2022):
+# both regress the per-drug signed TWAS-GSEA T on ATC-class membership (+ gene-set-size covariates)
+# and account for drugs sharing target genes (VIF-OLS via a variance-inflated OLS contrast; GLS by
+# whitening the drug-drug correlation TWAS-GSEA dumps via --drug_corr_out). They ask the same
+# question as the Wilcoxon (rank-sum) (are in-class drugs' associations elevated vs other drugs?).
+# Directional; report a coefficient (+ 95% CI). Requires
+# twas_gsea_drugtargetor. See docs/atc_enrichment_estimator_validation.Rmd.
+drug_targetor_atc_gls: F
+
+# Pathway enrichment against user-supplied MSigDB-style .gmt files (Entrez gene IDs).
+# pathway_gmt_dir must be a directory whose *.gmt files the pipeline picks up
+# at parse time. TWAS-GSEA needs symbols; the pipeline auto-converts each gmt
+# using NCBI37.3.gene.loc. FDR is pooled across every gene set in every gmt
+# file at bundle-read time.
+pathway_gmt_dir: NA
+magma_pathway: F
+twas_gsea_pathway: F     # non-directional only
+
+# Post-hoc MAGMA gene-set x GTEx tissue interaction (de Leeuw 2018, Nat Commun 9:3768).
+# For each GWAS x tissue x set (>= min_set_size genes), tests whether a pathway's
+# genetic association is specific to genes strongly expressed in that tissue,
+# with overall_expression and overall_expression x set included as covariates.
+# Reuses magma_gene_level.genes.raw and GTEx_v8_tissue.tsv - no new gene analysis.
+# Requires magma_gene: T and pathway_gmt_dir set.
+magma_interaction:
+  enabled: false
+  min_set_size: 100
+  fdr_threshold: 0.05
+  n_cores: 1                    # parallel workers for the per-set MAGMA loop
+  tmpdir: auto                  # temp workspace root; 'auto' -> /dev/shm if writable, else R's tempdir(). Point at node-local RAM disk / SSD to avoid ~9x slowdown from shared-FS I/O contention when n_cores > 1.
+  followup_p_threshold: 1.0e-4  # top-25% + outlier follow-ups fire on any row with p_interaction below this
+  bias_flag_p_threshold: 1.0e-3 # a set is flagged bias-suspect if...
+  bias_flag_min_tissues: 5      # ...at least this many tissues have p_interaction below bias_flag_p_threshold
 
 # TWAS-GSEA against reprocessed CMAP level5 drug signatures (directional)
 # Set the flag to T and provide the path to the prop file produced by
@@ -112,3 +259,47 @@ gcsc_tissues: []
 
 # MAGMA tissue enrichment
 tissue_magma: F
+
+############
+# Effector-gene prioritisation & credible-set coding annotation
+############
+
+# Annotate SuSiE credible-set variants with their predicted coding consequence
+# (AlphaMissense missense pathogenicity + other protein-altering consequences via
+# bcftools csq). Requires finemap: T. Build is GRCh37/hg19 throughout, so the
+# hg19 AlphaMissense table and a GRCh37 gene model are used. See
+# rules/credset_coding.smk and docs/methods/credset_coding.md.
+credset_coding_annot: F
+
+# AlphaMissense hg19 table + bcftools-csq GFF3/FASTA. NA = use the copies staged
+# in resdir by download_alphamissense / download_bcftools_csq_ref.
+alphamissense_hg19: NA
+csq_gff3: NA
+csq_fasta: NA
+
+# A credible set is flagged "protein-altering" when the summed PIP on
+# protein-altering variants in the set is at or above this threshold.
+credset_coding_pip_thresh: 0.1
+
+# PoPS (Polygenic Priority Score): genome-wide gene prioritisation from the MAGMA
+# gene-level results plus a published feature matrix. Requires magma_gene: T.
+# Runs a dedicated MAGMA against an ENSGID gene annotation (the PoPS features are
+# Ensembl-gene-ID keyed); the existing Entrez magma_gene output is untouched.
+# See rules/pops.smk.
+pops: F
+
+# PoPS reference data. NA = use the copies staged in resdir by download_pops
+# (the cloned repo + the ~7 GB feature matrix, mirrored locally) and
+# magma_ensgid_annot (the ENSGID .genes.annot).
+pops_repo: NA
+pops_features: NA
+pops_gene_annot: NA
+
+# CALDERA effector-gene probabilities per credible set (Heilbron et al. 2024),
+# using the published pretrained model. Requires pops: T AND finemap: T (enforced
+# at config parse). See rules/caldera.smk.
+caldera: F
+
+# CALDERA reference. NA = use the copy staged in resdir by download_caldera (the
+# cloned repo, which ships the pretrained model + gene locations + coding-SNP list).
+caldera_repo: NA

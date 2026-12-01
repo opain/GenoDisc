@@ -34,8 +34,26 @@ config<-readLines(opt$config_file)
 outdir<-gsub('outdir: ','', config[grepl('outdir: ',config)])
 resdir <- read_param(config = opt$config_file, param = 'resdir', return_obj = F)
 
-# Read in TWAS-GSEA results
-res<-fread(paste0(outdir,'/results/',opt$twas,'/twas/drugtargetor/twas_gsea_drugtargetor',suffix,'_',opt$panel,'.competitive.txt'), sep = ' ')
+# Read in TWAS-GSEA results.
+# The engine writes a space-delimited table; the drug GeneSet names contain
+# spaces (e.g. "...NAME:LIOTHYRONINE SODIUM|...") and are not always quoted, so
+# a plain space-delimited read mis-splits those rows. Read robustly: if the
+# parsed column count doesn't match the header, peel the fixed number of
+# trailing numeric columns off each line and treat the remainder as GeneSet.
+res_file <- paste0(outdir,'/results/',opt$twas,'/twas/drugtargetor/twas_gsea_drugtargetor',suffix,'_',opt$panel,'.competitive.txt')
+res_hdr  <- strsplit(trimws(readLines(res_file, n = 1L)), '\\s+')[[1]]
+res<-fread(res_file, sep = ' ', quote = '"', fill = TRUE)
+if(ncol(res) != length(res_hdr)){
+  res_raw <- readLines(res_file)[-1]
+  res_raw <- res_raw[nzchar(res_raw)]
+  res_k   <- length(res_hdr) - 1L
+  res_pat <- paste0('^(.*?)\\s+((?:\\S+\\s+){', res_k - 1L, '}\\S+)\\s*$')
+  res_gs  <- sub(res_pat, '\\1', res_raw)
+  res_num <- do.call(rbind, strsplit(trimws(sub(res_pat, '\\2', res_raw)), '\\s+'))
+  res     <- as.data.table(matrix(as.numeric(res_num), nrow = nrow(res_num)))
+  res     <- cbind(GeneSet = res_gs, res)
+  setnames(res, res_hdr)
+}
 
 if(opt$mode == 'directional'){
   # Both signs of T are interpretable (drug mimics vs reverses disease signature),
@@ -83,108 +101,57 @@ atc<-fread(paste0(resdir, '/data/atc/atc_20220201.txt'), sep='!')
 names(atc)<-c('Code','Name')
 atc$Name<-tolower(atc$Name)
 
-res_atc<-merge(res, atc, by.x='NAME', by.y='Name')
-res_atc$atc_cat<-substr(res_atc$Code, 1, 4)
-
-# Test for enrichment for each ATC catagory
-atc_enrich<-NULL
-for(cat in unique(res_atc$atc_cat)){
-  class_bin<-rep(0, nrow(res_atc))
-  class_bin[res_atc$atc_cat == cat]<-1
-
-  if(sum(class_bin == 1) > 5){
-
-    # Use wilcoxon test
-    if(opt$mode == 'directional'){
-      # Preserve historical Estimate sign convention (group1 = out-class, group2 = in-class).
-      wil_cox_res<-wilcox.test(rank(res_atc$T) ~ class_bin, conf.int =T)
-    } else {
-      # Two-sample form so the alternative direction is unambiguous: x = in-class,
-      # y = out-of-class, so alternative='greater' tests in-class T > out-of-class T.
-      in_T <- rank(res_atc$T)[class_bin == 1]
-      out_T <- rank(res_atc$T)[class_bin == 0]
-      wil_cox_res<-wilcox.test(in_T, out_T, conf.int =T, alternative = 'greater')
+# Canonical membership: each drug's own ATC codes (clean.csv 'ATC', dot-joined), exploded to every
+# class, unique per drug. The rank-sum runs over UNIQUE drugs (no drug*code pseudo-replication).
+# Test for enrichment at each ATC level (L2/L3/L4 = 1st 3/4/5 chars), threshold >= 5 drugs, writing
+# one file per level (mirrors format_twas_gsea_drugtargetor_vif_results.R). The packaging reader
+# stacks the per-level files and adds a Level column + per-level FDR.
+#
+# Direction (directional mode): Wilcoxon HL on rank(T) ~ class_bin takes out-class as x and in-class
+# as y, giving HL(out - in); so Estimate > 0 => in-class drugs have LOWER T = 'Opposes disease',
+# Estimate < 0 => 'Matches disease'; Reversal_Z = qnorm(1 - P/2) * sign(Estimate). Non-directional:
+# P is one-sided right-tail (in > out), Direction NA, Reversal_Z = qnorm(1 - P).
+level_width <- c(l2 = 3L, l3 = 4L, l4 = 5L)
+for (lv in names(level_width)) {
+  k <- level_width[[lv]]
+  drug_cls <- lapply(strsplit(res$ATC, '.', fixed = TRUE), function(x) unique(substr(x, 1, k)))
+  cls      <- sort(unique(unlist(drug_cls))); cls <- cls[nchar(cls) == k]
+  # Empty-panel guard: a panel with few testable drug sets may clear no class; start from an empty
+  # typed frame so merge()/direction columns operate on a valid 0-row table and emit a well-formed CSV.
+  atc_enrich <- data.frame(ATC=character(), Estimate=numeric(), Class_Median=numeric(),
+                           Non_Class_Median=numeric(), P=numeric(), N=numeric())
+  for (cat in cls) {
+    class_bin <- as.numeric(vapply(drug_cls, function(x) cat %in% x, logical(1)))
+    if (sum(class_bin == 1) >= 5) {
+      if (opt$mode == 'directional') {
+        wil_cox_res <- wilcox.test(rank(res$T) ~ class_bin, conf.int = T)
+      } else {
+        in_T  <- rank(res$T)[class_bin == 1]
+        out_T <- rank(res$T)[class_bin == 0]
+        wil_cox_res <- wilcox.test(in_T, out_T, conf.int = T, alternative = 'greater')
+      }
+      atc_enrich <- rbind(atc_enrich, data.frame(ATC = cat,
+                                                 Estimate = as.numeric(wil_cox_res$estimate),
+                                                 Class_Median = median(res$Estimate[class_bin == 1]),
+                                                 Non_Class_Median = median(res$Estimate[class_bin == 0]),
+                                                 P = wil_cox_res$p.value,
+                                                 N = sum(class_bin)))
     }
-
-    atc_enrich<-rbind(atc_enrich, data.frame(ATC=cat,
-                                             Estimate=as.numeric(wil_cox_res$estimate),
-                                             Class_Median=median(res_atc$Estimate[class_bin == 1]),
-                                             Non_Class_Median=median(res_atc$Estimate[class_bin == 0]),
-                                             P=wil_cox_res$p.value,
-                                             N=sum(class_bin)))
   }
-}
 
-atc_labels<-atc[nchar(atc$Code) == 4,]
-atc_enrich<-merge(atc_enrich, atc_labels, by.x='ATC', by.y='Code')
-atc_enrich<-atc_enrich[order(atc_enrich$P),]
+  atc_labels <- atc[nchar(atc$Code) == k, ]
+  atc_enrich <- merge(atc_enrich, atc_labels, by.x = 'ATC', by.y = 'Code')
+  atc_enrich <- atc_enrich[order(atc_enrich$P), ]
 
-# Direction-of-effect columns at ATC level.
-# Directional: Wilcoxon HL is on rank(T) ~ class_bin via the formula form, so
-# R takes class_bin==0 (out-class) as x and class_bin==1 (in-class) as y, giving
-# HL(out - in). Therefore Estimate > 0 means in-class drugs have LOWER T = the
-# class is enriched for the opposes-disease direction. Estimate < 0 means the
-# class is enriched for the matches-disease direction.
-# Non-directional: P is one-sided right-tail (in > out), Direction is NA.
-if(opt$mode == 'directional'){
-  atc_enrich$Direction <- ifelse(atc_enrich$Estimate > 0, 'Opposes disease',
-                          ifelse(atc_enrich$Estimate < 0, 'Matches disease', NA_character_))
-  # Magnitude is the one-sided Z corresponding to the two-sided Wilcoxon P;
-  # sign tracks the Estimate (and therefore Direction). qnorm(1-P/2) is always
-  # >= 0 for P <= 1, so sign(Reversal_Z) always agrees with Direction.
-  atc_enrich$Reversal_Z <- qnorm(1 - atc_enrich$P/2) * sign(atc_enrich$Estimate)
-} else {
-  atc_enrich$Direction  <- NA_character_
-  # Non-directional P is one-sided right-tail (in > out). qnorm(1-P) is the
-  # one-sided Z magnitude; always >= 0 for P <= 1.
-  atc_enrich$Reversal_Z <- qnorm(1 - atc_enrich$P)
-}
-
-write.csv(atc_enrich, paste0(outdir,'/results/',opt$twas,'/twas/drugtargetor/twas_gsea',suffix,'_',opt$panel,'_res_atc_res.csv'), row.names=F)
-
-# Test for enrichment for each level 4 ATC category
-res_atc$atc_cat_2<-substr(res_atc$Code, 1, 5)
-atc_enrich_2<-NULL
-for(cat in unique(res_atc$atc_cat_2)){
-  class_bin<-rep(0, nrow(res_atc))
-  class_bin[res_atc$atc_cat_2 == cat]<-1
-
-  if(sum(class_bin == 1) > 2){
-
-    # Use wilcoxon test
-    if(opt$mode == 'directional'){
-      # Preserve historical Estimate sign convention (group1 = out-class, group2 = in-class).
-      wil_cox_res<-wilcox.test(rank(res_atc$T) ~ class_bin, conf.int =T)
-    } else {
-      # Two-sample form so the alternative direction is unambiguous: x = in-class,
-      # y = out-of-class, so alternative='greater' tests in-class T > out-of-class T.
-      in_T <- rank(res_atc$T)[class_bin == 1]
-      out_T <- rank(res_atc$T)[class_bin == 0]
-      wil_cox_res<-wilcox.test(in_T, out_T, conf.int =T, alternative = 'greater')
-    }
-
-    atc_enrich_2<-rbind(atc_enrich_2, data.frame(ATC=cat,
-                                             Estimate=as.numeric(wil_cox_res$estimate),
-                                             Class_Median=median(res_atc$Estimate[class_bin == 1]),
-                                             Non_Class_Median=median(res_atc$Estimate[class_bin == 0]),
-                                             P=wil_cox_res$p.value,
-                                             N=sum(class_bin)))
+  if (opt$mode == 'directional') {
+    atc_enrich$Direction  <- ifelse(atc_enrich$Estimate > 0, 'Opposes disease',
+                             ifelse(atc_enrich$Estimate < 0, 'Matches disease', NA_character_))
+    atc_enrich$Reversal_Z <- qnorm(1 - atc_enrich$P/2) * sign(atc_enrich$Estimate)
+  } else {
+    atc_enrich$Direction  <- NA_character_
+    atc_enrich$Reversal_Z <- qnorm(1 - atc_enrich$P)
   }
+
+  write.csv(atc_enrich, paste0(outdir, '/results/', opt$twas, '/twas/drugtargetor/twas_gsea', suffix, '_', opt$panel, '_res_atc_', lv, '_res.csv'), row.names = F)
 }
-
-atc_labels<-atc[nchar(atc$Code) == 5,]
-atc_enrich_2<-merge(atc_enrich_2, atc_labels, by.x='ATC', by.y='Code')
-atc_enrich_2<-atc_enrich_2[order(atc_enrich_2$P),]
-
-# Direction-of-effect columns at level-4 ATC. Same convention as atc_enrich.
-if(opt$mode == 'directional'){
-  atc_enrich_2$Direction <- ifelse(atc_enrich_2$Estimate > 0, 'Opposes disease',
-                            ifelse(atc_enrich_2$Estimate < 0, 'Matches disease', NA_character_))
-  atc_enrich_2$Reversal_Z <- qnorm(1 - atc_enrich_2$P/2) * sign(atc_enrich_2$Estimate)
-} else {
-  atc_enrich_2$Direction  <- NA_character_
-  atc_enrich_2$Reversal_Z <- qnorm(1 - atc_enrich_2$P)
-}
-
-write.csv(atc_enrich_2, paste0(outdir,'/results/',opt$twas,'/twas/drugtargetor/twas_gsea',suffix,'_',opt$panel,'_res_atc_res_level4.csv'), row.names=F)
 

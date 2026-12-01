@@ -18,16 +18,17 @@ rule magma_gene_level:
   conda:
     "../envs/main.yaml"
   params:
-    resdir=resdir
+    resdir=resdir,
+    population= lambda w: gwas_list_df.loc[gwas_list_df['name'] == "{}".format(w.gwas), 'population'].iloc[0]
   log:
     "{outdir}/logs/magma_gene_level-{gwas}.log"
   shell:
-    "(gzip -f -d -c {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.gz > {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned; \
+    "(gzip -f -d -c {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.gz > {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene; \
     {params.resdir}/software/magma/magma \
-      --bfile {params.resdir}/data/magma_ref/g1000_eur \
-      --pval {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned use=SNP,P ncol=N \
+      --bfile {params.resdir}/data/magma_ref/1kg_hgdp_{params.population} \
+      --pval {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene use=SNP,P ncol=N \
       --gene-annot {params.resdir}/data/magma/NCBI37.3.genes.annot \
-      --out {outdir}/results/{wildcards.gwas}/magma/magma_gene_level; rm {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned) > {log} 2>&1"
+      --out {outdir}/results/{wildcards.gwas}/magma/magma_gene_level; rm -f {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene) > {log} 2>&1"
 
 # Format the MAGMA gene results
 rule format_magma_gene_results:
@@ -75,7 +76,8 @@ rule format_magma_results:
     "{outdir}/results/{gwas}/magma/magma_drug_targetor.gsa.out",
     rules.download_atc.output
   output:
-    "{outdir}/results/{gwas}/magma/magma_drug_targetor_atc_res.csv"
+    expand("{outdir}/results/{gwas}/magma/magma_drug_targetor_atc_{lv}_res.csv",
+           lv=["l2", "l3", "l4"], allow_missing=True)
   benchmark:
     "{outdir}/benchmarks/format_magma_results_{gwas}.tsv"
   conda:
@@ -89,10 +91,133 @@ rule format_magma_results:
       --gwas {wildcards.gwas} \
       --config_file {params.config_file} > {log} 2>&1"
 
+# -------------------------------------------------------------------------
+# DRUGSETS-style drug-level GLS ATC enrichment on the MAGMA per-drug results.
+# Sigma (drug-drug correlation) is reconstructed from the MAGMA gene-gene
+# correlations in .genes.raw (compute_magma_drugcorr.R); the GLS regresses the
+# per-drug BETA/SE on an ATC-class indicator + size covariates weighted by
+# Sigma^-1 (format_magma_drugtargetor_gls_results.R). MAGMA is tissue-
+# independent, so there is one result per GWAS (no panel wildcard).
+# -------------------------------------------------------------------------
+
+rule compute_magma_drugcorr:
+  input:
+    raw="{outdir}/results/{gwas}/magma/magma_gene_level.genes.raw",
+    gsa="{outdir}/results/{gwas}/magma/magma_drug_targetor.gsa.out",
+    gmt=f"{resdir}/data/drug_targetor/wholedatabase_for_targetor.gmt"
+  output:
+    "{outdir}/results/{gwas}/magma/magma_drug_targetor.drugcorr.rds"
+  benchmark:
+    "{outdir}/benchmarks/compute_magma_drugcorr_{gwas}.tsv"
+  conda:
+    "../envs/main.yaml"
+  log:
+    "{outdir}/logs/compute_magma_drugcorr-{gwas}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/compute_magma_drugcorr.R \
+      {input.raw} {input.gmt} {input.gsa} {output} > {log} 2>&1"
+
+rule format_magma_drug_targetor_gls_results:
+  input:
+    gsa="{outdir}/results/{gwas}/magma/magma_drug_targetor.gsa.out",
+    corr="{outdir}/results/{gwas}/magma/magma_drug_targetor.drugcorr.rds",
+    atc=rules.download_atc.output
+  output:
+    l2="{outdir}/results/{gwas}/magma/magma_drug_targetor_gls_l2_res.csv",
+    l3="{outdir}/results/{gwas}/magma/magma_drug_targetor_gls_l3_res.csv",
+    l4="{outdir}/results/{gwas}/magma/magma_drug_targetor_gls_l4_res.csv"
+  benchmark:
+    "{outdir}/benchmarks/format_magma_drug_targetor_gls_results_{gwas}.tsv"
+  conda:
+    "../envs/main.yaml"
+  log:
+    "{outdir}/logs/format_magma_drug_targetor_gls_results-{gwas}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/format_magma_drugtargetor_gls_results.R \
+      {input.gsa} {input.corr} {input.atc} {outdir}/results/{wildcards.gwas}/magma > {log} 2>&1"
+
+# VIF-OLS ATC enrichment (CAMERA-style; the recommended drug-level test). Same inputs as
+# the GLS above (gsa.out + drugcorr.rds), gated by the same magma_drugtargetor_gls flag.
+rule format_magma_drug_targetor_vif_results:
+  input:
+    gsa="{outdir}/results/{gwas}/magma/magma_drug_targetor.gsa.out",
+    corr="{outdir}/results/{gwas}/magma/magma_drug_targetor.drugcorr.rds",
+    atc=rules.download_atc.output
+  output:
+    l2="{outdir}/results/{gwas}/magma/magma_drug_targetor_vif_l2_res.csv",
+    l3="{outdir}/results/{gwas}/magma/magma_drug_targetor_vif_l3_res.csv",
+    l4="{outdir}/results/{gwas}/magma/magma_drug_targetor_vif_l4_res.csv"
+  benchmark:
+    "{outdir}/benchmarks/format_magma_drug_targetor_vif_results_{gwas}.tsv"
+  conda:
+    "../envs/main.yaml"
+  log:
+    "{outdir}/logs/format_magma_drug_targetor_vif_results-{gwas}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/format_magma_drugtargetor_vif_results.R \
+      {input.gsa} {input.corr} {input.atc} {outdir}/results/{wildcards.gwas}/magma > {log} 2>&1"
+
+# -------------------------------------------------------------------------
+# Pathway (MSigDB-style .gmt) enrichment — same MAGMA gene-set analysis as
+# magma_drug_targetor above, but iterated over every *.gmt in
+# pathway_gmt_dir. Enabled with config[magma_pathway] == 'T'; the wildcard
+# domain (pathway_gmts) is populated in dependencies.smk at parse time.
+# -------------------------------------------------------------------------
+
+rule magma_pathway:
+  # Each gmt gets its own sub-directory to avoid ambiguity between the
+  # {gmt} wildcard and any downstream {weight} wildcard whose values (e.g.
+  # "Whole_Blood") contain the same "_" separator.
+  input:
+    "{outdir}/results/{gwas}/magma/magma_gene_level.genes.raw",
+    lambda w: os.path.join(pathway_gmt_dir_val, f"{w.gmt}.gmt")
+  output:
+    "{outdir}/results/{gwas}/magma/pathway/{gmt}/magma_pathway.gsa.out"
+  benchmark:
+    "{outdir}/benchmarks/magma_pathway_{gwas}_{gmt}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir,
+    gmt_path=lambda w: os.path.join(pathway_gmt_dir_val, f"{w.gmt}.gmt")
+  log:
+    "{outdir}/logs/magma_pathway-{gwas}-{gmt}.log"
+  shell:
+    "(mkdir -p {outdir}/results/{wildcards.gwas}/magma/pathway/{wildcards.gmt}/; \
+     {params.resdir}/software/magma/magma \
+      --gene-results {outdir}/results/{wildcards.gwas}/magma/magma_gene_level.genes.raw \
+      --set-annot {params.gmt_path} \
+      --out {outdir}/results/{wildcards.gwas}/magma/pathway/{wildcards.gmt}/magma_pathway) > {log} 2>&1"
+
+rule format_magma_pathway_results:
+  input:
+    "{outdir}/results/{gwas}/magma/pathway/{gmt}/magma_pathway.gsa.out"
+  output:
+    "{outdir}/results/{gwas}/magma/pathway/{gmt}/magma_pathway.clean.csv"
+  benchmark:
+    "{outdir}/benchmarks/format_magma_pathway_results_{gwas}_{gmt}.tsv"
+  conda:
+    "../envs/main.yaml"
+  log:
+    "{outdir}/logs/format_magma_pathway_results-{gwas}-{gmt}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/format_magma_pathway_results.R \
+      --gsa_out {input} --out_csv {output} > {log} 2>&1"
+
+# Fan-in target used by report.smk so it only needs one dependency per
+# primary rather than N per-gmt clean CSVs.
+rule magma_pathway_all:
+  input:
+    lambda w: expand(
+      "{outdir}/results/{gwas}/magma/pathway/{gmt}/magma_pathway.clean.csv",
+      outdir=[w.outdir], gwas=[w.gwas], gmt=pathway_gmts)
+  output:
+    touch("{outdir}/results/{gwas}/magma/pathway/magma_pathway_all.done")
+
 # Compare TWAS signiture compared to enriched drugs in MAGMA
 rule comp_magma_gsea_twas_results:
   input:
-    "{outdir}/results/{gwas}/magma/magma_drug_targetor_atc_res.csv",
+    "{outdir}/results/{gwas}/magma/magma_drug_targetor_atc_l3_res.csv",
     "{outdir}/results/{gwas}/twas/{gwas}_twas_GW_clean.txt.gz"
   output:
     "{outdir}/results/{gwas}/magma/magma_drug_targetor_twas_comp.csv"

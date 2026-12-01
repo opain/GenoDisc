@@ -30,7 +30,8 @@ build_manhattan_plot <- function(md,
                                   highlight_threshold = 5e-8,
                                   label_variants = FALSE,
                                   label_threshold = 5e-8,
-                                  font_size = 12,
+                                  protein_coding_labels = FALSE,
+                                  font_size = 14,
                                   point_size = 0.9,
                                   theme_fn = ggplot2::theme_bw,
                                   title = "",
@@ -112,6 +113,12 @@ build_manhattan_plot <- function(md,
         fill = col_index, colour = "black")
     }
     if (isTRUE(label_variants)) {
+      # Optionally label with the nearest PROTEIN-CODING gene (label_pc) when the
+      # bundle carries it; otherwise fall back to the nearest gene of any biotype.
+      idx <- data.table::copy(idx)
+      if (isTRUE(protein_coding_labels) && "label_pc" %in% names(idx)) {
+        idx[, label := label_pc]
+      }
       idx_lab <- idx[!is.na(label) & P < label_threshold]
       if (nrow(idx_lab) > 0) {
         p <- p + ggrepel::geom_text_repel(
@@ -139,11 +146,23 @@ build_manhattan_plot <- function(md,
 #' @return UI elements for the SNP Associations tab
 snpAssocUI <- function(id) {
   ns <- NS(id)
+  # Per-tab GWAS picker — rendered via `uiOutput` so the choices are
+  # baked in at widget-creation time (see mod_compare.R commit fa9d73e).
+  # `updateSelectInput` sent to a selectize-backed selectInput before
+  # the client-side binding is ready silently drops the choices update
+  # here, leaving the widget with only its default one-item state.
+  # No wrapping div here — the picker's outer div (with max-width and
+  # margin) is emitted from the renderUI itself, so an empty return
+  # in single-GWAS mode leaves ZERO residual vertical space.
+  gwas_picker <- function(output_id) uiOutput(ns(output_id))
 
   tabPanel(
     title = "SNP Associations",
     br(),
-    p("This tab shows SNP association results. Select the Lead variant tab below to view information for independent lead variants identified by either LD-based clumping or COJO. Select the Fine-mapping tab below to view SuSiE Finemaping results."),
+    p("This tab shows SNP association results. Manhattan plot and per-GWAS ",
+      "content include a GWAS selector at the top. The Lead variants and ",
+      "Fine-mapping sub-tabs appear when those analyses (LD-based clumping / ",
+      "COJO, and SuSiE fine-mapping) were run for the job."),
     hr(),
     tabsetPanel(
       id = ns("snp_assoc_tabs"),
@@ -151,7 +170,8 @@ snpAssocUI <- function(id) {
         title = "Manhattan plot",
         value = "manhattan",
         br(),
-        p("Genome-wide summary of the association signal. Each point is a variant, positioned by chromosome (x) and ", tags$code("-log10(P)"), " (y). Green points are variants clumped with an index (lead) variant; dark-green diamonds are the index variants themselves. Use ", tags$b("Plot options"), " to customise thresholds, gene labels, appearance, and download the figure."),
+        gwas_picker("manhattan_gwas_ui"),
+        uiOutput(ns("manhattan_desc")),
         hr(),
         uiOutput(ns("manhattan_options_ui")),
         br(),
@@ -161,26 +181,20 @@ snpAssocUI <- function(id) {
         title = "Lead variants",
         value = "lead_variants",
         br(),
-        fluidPage(
-          sidebarPanel(
-            radioButtons(ns("clumping_type"), "Select method:",
-                         choices = c("COJO" = "cojo_analysis",
-                                     "LD-based clumping" = "ld_clumping"),
-                         selected = "cojo_analysis"),
-            radioButtons(ns("pvalue_threshold"), "Select P-value Threshold:",
-                         choices = c("Genome-wide significance (p < 5e-8)" = 5e-8),
-                         selected = 5e-8),
-            width = 3
-          ),
-
-          mainPanel(
-            uiOutput(ns("cojo_status_message")),
-            uiOutput(ns("lead_status_message")),
-            dataTableOutput(ns("snp_assoc_lead_table")),
-            uiOutput(ns("lead_legend")),
+        tabsetPanel(
+          id = ns("lead_sub_tabs"),
+          tabPanel(
+            title = "Single GWAS",
+            value = "single",
             br(),
-            uiOutput(ns("locus_plot_ui")),
-            width = 9
+            gwas_picker("lead_gwas_ui"),
+            uiOutput(ns("lead_single_body"))
+          ),
+          tabPanel(
+            title = "Multi-GWAS",
+            value = "multi",
+            br(),
+            locus_compare_ui(NS(ns("locus_compare")))
           )
         )
       ),
@@ -188,6 +202,7 @@ snpAssocUI <- function(id) {
         title = "Fine-mapping",
         value = "finemapping",
         br(),
+        gwas_picker("finemap_gwas_ui"),
         fluidPage(
           sidebarPanel(
             radioButtons(ns("l_param"), "Select L parameter:",
@@ -196,9 +211,9 @@ snpAssocUI <- function(id) {
                          selected = "L1"),
             width = 3
           ),
-
           mainPanel(
             uiOutput(ns("finemap_status_message")),
+            br(),
             dataTableOutput(ns("snp_assoc_finemap_table")),
             gd_legend(list(
               "L parameter" = paste0(
@@ -207,9 +222,11 @@ snpAssocUI <- function(id) {
               "cs" = "Credible-set identifier: a set of variants that jointly capture one causal signal.",
               "NSNP" = "Number of variants in the credible set (smaller = better resolved).",
               "TopPIP" = "Highest posterior inclusion probability in the set (closer to 1 = more confident).",
-              "Gene" = "Nearest gene to the top variant ('None' if unavailable)."
+              "Gene" = "Gene(s) whose body contains all of the variants in the 95% credible set ('None' if no gene spans them).",
+              "CALDERA top gene" = "CALDERA's highest-probability candidate causal gene for this credible set, at the selected L.",
+              "CALDERA prob" = "That gene's CALDERA causal-gene probability (0–1, relative within the credible set)."
             ), heading = "Column guide"),
-            width = 6
+            width = 9
           )
         )
       )
@@ -222,34 +239,143 @@ snpAssocUI <- function(id) {
 #' @param id Module namespace id
 #' @param gwas_data Reactive returning the loaded GWAS data list
 #' @param selected_gwas Reactive returning the currently selected GWAS name
-snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
+snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
+                            selected_gwas_multi = NULL,
+                            comparison_mode = NULL,
+                            comparison_long = NULL) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
-    observeEvent(config_flags(), {
-      cf <- config_flags()
+    # Cross-GWAS locus compare sub-module. Registered unconditionally; it
+    # self-guards on its own reactives.
+    if (!is.null(selected_gwas_multi) && !is.null(comparison_long)) {
+      locus_compare_server("locus_compare",
+                             gwas_data, selected_gwas_multi, comparison_long)
+    }
 
+    # Per-tab GWAS pickers, rendered via renderUI so the choice list is
+    # baked in at widget-creation time. The wrapping tabPanel is created
+    # eagerly (static UI), but the underlying selectize widget only
+    # binds on first tab visit — updateSelectInput sent before that bind
+    # is silently dropped, leaving the picker with an empty option set.
+    .render_per_gwas_picker <- function(output_id, input_id, label = "GWAS:") {
+      output[[output_id]] <- renderUI({
+        gwas_vec <- selected_gwas_multi()
+        req(length(gwas_vec) >= 1)
+        # Suppress the picker for single-GWAS bundles.
+        if (length(gwas_vec) < 2L) return(NULL)
+        cur <- isolate(input[[input_id]])
+        keep <- if (!is.null(cur) && cur %in% gwas_vec) cur else gwas_vec[1L]
+        choices <- gwas_choices(gwas_data(), gwas_vec)
+        # Width sized to the longest label so the widget shows the full
+        # GWAS name and the dropdown arrow doesn't wrap to a new line.
+        widest <- max(nchar(names(choices)), 12L, na.rm = TRUE)
+        w_px   <- max(320L, as.integer(round(widest * 8.5)) + 60L)
+        div(style = sprintf("width: %dpx; margin-bottom: 10px;", w_px),
+          selectInput(session$ns(input_id), label,
+                       choices = choices, selected = keep,
+                       multiple = FALSE, width = "100%"))
+      })
+    }
+
+    # Hide the Multi-GWAS sub-tab under Lead variants when the bundle
+    # has only one GWAS — no cross-trait comparison makes sense with 1.
+    # Also hide the sub-tab nav-tabs row entirely so the lone Single
+    # GWAS tab-header doesn't clutter the UI (the .hide-inner-nav CSS
+    # class defined in app.R hides `> ul.nav-tabs`).
+    observe({
+      is_multi <- length(selected_gwas_multi()) > 1L
+      if (is_multi) {
+        showTab("lead_sub_tabs", "multi", session = session)
+        shinyjs::removeClass(id = "lead_sub_tabs", class = "hide-inner-nav")
+      } else {
+        hideTab("lead_sub_tabs", "multi", session = session)
+        cur <- isolate(input$lead_sub_tabs)
+        if (!is.null(cur) && cur == "multi") {
+          updateTabsetPanel(session, "lead_sub_tabs", selected = "single")
+        }
+        shinyjs::addClass(id = "lead_sub_tabs", class = "hide-inner-nav")
+      }
+    })
+    if (!is.null(selected_gwas_multi)) {
+      .render_per_gwas_picker("manhattan_gwas_ui", "manhattan_gwas")
+      .render_per_gwas_picker("lead_gwas_ui",      "lead_gwas")
+      .render_per_gwas_picker("finemap_gwas_ui",   "finemap_gwas")
+    }
+
+    # Fallbacks used by outputs before their per-tab observer has fired.
+    .pick_gwas <- function(input_id) {
+      v <- input[[input_id]]
+      if (is.null(v) || !nzchar(v)) selected_gwas() else v
+    }
+
+    # Lead variants — single-GWAS body. Kept in a renderUI so the
+    # method-radio choices (LD-based clumping / COJO) reflect what the
+    # pipeline actually ran; baked in at creation time to avoid the
+    # race that used to leak COJO into the dropdown when COJO wasn't run.
+    output$lead_single_body <- renderUI({
+      cf <- config_flags()
+      lead_choices <- c()
+      if (isTRUE(cf$cojo))  lead_choices <- c(lead_choices, "COJO" = "cojo_analysis")
+      if (isTRUE(cf$clump)) lead_choices <- c(lead_choices, "LD-based clumping" = "ld_clumping")
+      # Prefer LD-based clumping as the default when it was run (the locus plot
+      # below is only available for clumping); otherwise fall back to the first.
+      default_method <- if (isTRUE(cf$clump)) "ld_clumping"
+                        else if (length(lead_choices) > 0) unname(lead_choices[1])
+                        else character(0)
+      # Build the threshold choices for the default method at render time so the
+      # suggestive option is present immediately (the observeEvent below only
+      # updates it on a later method switch, and can lose the init-time race).
+      pv_choices <- c("Genome-wide significance (p < 5e-8)" = 5e-8)
+      if (identical(default_method, "ld_clumping"))
+        pv_choices <- c(pv_choices, "Suggestive significance (p < 1e-5)" = 1e-5)
+      fluidPage(
+        sidebarPanel(
+          radioButtons(ns("clumping_type"), "Select method:",
+                       choices = lead_choices,
+                       selected = default_method),
+          radioButtons(ns("pvalue_threshold"), "Select P-value Threshold:",
+                       choices = pv_choices,
+                       selected = 5e-8),
+          width = 3
+        ),
+        mainPanel(
+          uiOutput(ns("cojo_status_message")),
+          uiOutput(ns("lead_status_message")),
+          uiOutput(ns("cojo_locus_hint")),
+          dataTableOutput(ns("snp_assoc_lead_table")),
+          # Nearest-gene protein-coding toggle sits with the table it affects,
+          # kept apart from the locus-plot controls further down.
+          uiOutput(ns("lead_pc_ui")),
+          uiOutput(ns("lead_legend")),
+          tags$hr(),
+          uiOutput(ns("lp_section")),   # header + dynamic dashboard (LD clumping only), or static PNG on older bundles
+          width = 9
+        )
+      )
+    })
+
+    # Tab visibility now depends only on which pipeline outputs exist; no
+    # more compare-mode hiding since Single / Multi are sub-tabs of each
+    # per-GWAS section.
+    apply_snp_assoc_visibility <- function() {
+      cf <- config_flags()
+      if (is.null(cf)) return()
+      # Lead variants tab appears when either clumping or COJO was run.
       if (any(cf$clump, cf$cojo)) {
         showTab("snp_assoc_tabs", "lead_variants", session = session)
       } else {
         hideTab("snp_assoc_tabs", "lead_variants", session = session)
       }
-
+      # Fine-mapping tab appears when the pipeline ran SuSiE.
       if (isTRUE(cf$finemap)) {
         showTab("snp_assoc_tabs", "finemapping", session = session)
       } else {
         hideTab("snp_assoc_tabs", "finemapping", session = session)
       }
+    }
 
-      lead_choices <- c()
-      if (isTRUE(cf$cojo)) lead_choices <- c(lead_choices, "COJO" = "cojo_analysis")
-      if (isTRUE(cf$clump)) lead_choices <- c(lead_choices, "LD-based clumping" = "ld_clumping")
-      if (length(lead_choices) > 0) {
-        updateRadioButtons(session, "clumping_type",
-                           choices = lead_choices,
-                           selected = unname(lead_choices[1]))
-      }
-    })
+    observeEvent(config_flags(), apply_snp_assoc_visibility())
 
     # COJO output is already thresholded at 5e-8, so the suggestive (1e-5) filter is only
     # meaningful for LD-based clumping (which runs at --clump-p1 1e-5) - offer it there only.
@@ -268,22 +394,58 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
 
     # Convenience: pull the whole gwas_qc block once per bundle/GWAS change.
     manhattan_qc <- reactive({
-      req(gwas_data(), selected_gwas())
-      gd_read(gwas_data(), selected_gwas(), "gwas_qc")
+      req(gwas_data())
+      g <- .pick_gwas("manhattan_gwas"); req(g)
+      gd_read(gwas_data(), g, "gwas_qc")
     })
     manhattan_data <- reactive({ manhattan_qc()$manhattan_data })
 
     # Plot options collapsible — only shown when we have raw manhattan_data
     # (bundles produced before the pipeline change fall through to the
     # legacy PNG fallback in manhattan_plot_ui).
+    # Per-plot description. Clump-derived features (green members, lead
+    # diamonds, gene labels) are described only when clumping ran; otherwise
+    # we note that those features require clumping.
+    output$manhattan_desc <- renderUI({
+      has_clump <- isTRUE(config_flags()$clump)
+      base <- tagList(
+        "Genome-wide summary of the association signal. Each point is a variant, ",
+        "positioned by chromosome (x) and ", tags$code("-log10(P)"), " (y)."
+      )
+      if (has_clump) {
+        p(base,
+          " Green points are variants clumped with an index (lead) variant; ",
+          "dark-green diamonds are the index variants themselves. Use ",
+          tags$b("Plot options"),
+          " to customise thresholds, gene labels, appearance, and download the figure.")
+      } else {
+        tagList(
+          p(base, " Use ", tags$b("Plot options"),
+            " to customise the significance threshold and appearance, and download the figure."),
+          tags$p(style = "color: var(--gd-text-mute);",
+            tags$em("Independent lead-variant highlighting and nearest-gene labels are ",
+                    "only available when LD-based clumping was selected for this job."))
+        )
+      }
+    })
+
     output$manhattan_options_ui <- renderUI({
       if (is.null(manhattan_data())) return(NULL)
+      # Independent-lead highlighting and nearest-gene labels are derived from
+      # LD-based clumping only, so those controls (and the member/lead colour
+      # pickers) are shown only when clumping ran for this job.
+      has_clump <- isTRUE(config_flags()$clump)
+      intro_text <- if (has_clump) {
+        paste0("Customise thresholds, gene labels, appearance (title, theme, ",
+               "font size, point size), and download the figure as PNG / PDF / SVG.")
+      } else {
+        paste0("Customise the significance threshold and appearance (title, theme, ",
+               "font size, point size), and download the figure as PNG / PDF / SVG.")
+      }
       tags$details(class = "gd-details",
         tags$summary("Plot options"),
         tags$div(class = "gd-details-body",
-          tags$p(class = "gd-details-intro",
-            "Customise thresholds, gene labels, appearance (title, theme, ",
-            "font size, point size), and download the figure as PNG / PDF / SVG."),
+          tags$p(class = "gd-details-intro", intro_text),
           fluidRow(
             column(4,
               textInput(ns("mh_title"), "Plot title (optional):", value = ""),
@@ -292,7 +454,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
                                       "Classic" = "classic", "Light" = "light"),
                           selected = "bw"),
               sliderInput(ns("mh_font_size"), "Font size (pt):",
-                          min = 8, max = 20, value = 12, step = 1),
+                          min = 8, max = 20, value = 14, step = 1),
               sliderInput(ns("mh_point_size"), "Point size:",
                           min = 0.3, max = 3, value = 0.9, step = 0.1)
             ),
@@ -306,25 +468,32 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
                 textInput(ns("mh_suggestive_threshold"),
                           "Suggestive line at P <:", value = "1e-5")
               ),
-              textInput(ns("mh_highlight_threshold"),
-                        "Highlight independent leads at P <:", value = "5e-8",
-                        placeholder = "max 1e-5 (the clumping P threshold)"),
-              checkboxInput(ns("mh_label"),
-                            "Label nearest gene at lead variants", value = FALSE),
-              conditionalPanel(
-                condition = sprintf("input['%s'] == true", ns("mh_label")),
-                textInput(ns("mh_label_threshold"),
-                          "Label leads with P <:", value = "5e-8")
-              )
+              if (has_clump) tagList(
+                textInput(ns("mh_highlight_threshold"),
+                          "Highlight independent leads at P < (max 1e-5):", value = "5e-8",
+                          placeholder = "max 1e-5 (the clumping P threshold)"),
+                checkboxInput(ns("mh_label"),
+                              "Label nearest gene at lead variants", value = FALSE),
+                conditionalPanel(
+                  condition = sprintf("input['%s'] == true", ns("mh_label")),
+                  textInput(ns("mh_label_threshold"),
+                            "Label leads with P < (max 1e-5):", value = "5e-8",
+                            placeholder = "max 1e-5 (the clumping P threshold)"),
+                  checkboxInput(ns("mh_label_pc"),
+                                "Protein-coding genes only", value = FALSE)
+                )
+              ) else NULL
             ),
             column(4,
               selectInput(ns("mh_dl_format"), "Download format:",
                           choices = c("PNG" = "png", "PDF" = "pdf", "SVG" = "svg"),
                           selected = "png"),
-              numericInput(ns("mh_dl_width"), "Width (inches):",
-                           value = 12, min = 2, max = 40, step = 0.5),
-              numericInput(ns("mh_dl_height"), "Height (inches):",
-                           value = 5, min = 2, max = 40, step = 0.5),
+              selectInput(ns("mh_dl_units"), "Units:",
+                          choices = .dl_units_choices, selected = "in"),
+              numericInput(ns("mh_dl_width"), "Width:",
+                           value = 12, min = 0.1, max = 20000, step = 0.5),
+              numericInput(ns("mh_dl_height"), "Height:",
+                           value = 5, min = 0.1, max = 20000, step = 0.5),
               conditionalPanel(
                 condition = sprintf("input['%s'] == 'png'", ns("mh_dl_format")),
                 numericInput(ns("mh_dl_dpi"), "Resolution (DPI, PNG only):",
@@ -339,10 +508,10 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
               ns("mh_col_chr_odd"),  "Colour: odd chromosomes",  value = "#8c8c8c")),
             column(3, colourpicker::colourInput(
               ns("mh_col_chr_even"), "Colour: even chromosomes", value = "#4d4d4d")),
-            column(3, colourpicker::colourInput(
-              ns("mh_col_member"),   "Colour: clumped members",  value = "#2ca02c")),
-            column(3, colourpicker::colourInput(
-              ns("mh_col_index"),    "Colour: independent leads", value = "#006400"))
+            if (has_clump) column(3, colourpicker::colourInput(
+              ns("mh_col_member"),   "Colour: clumped members",  value = "#2ca02c")) else NULL,
+            if (has_clump) column(3, colourpicker::colourInput(
+              ns("mh_col_index"),    "Colour: independent leads", value = "#006400")) else NULL
           ),
           tags$div(style = "text-align: right; margin-top: 4px;",
             actionButton(ns("mh_reset_colours"), "Reset colours")
@@ -352,7 +521,8 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     })
 
     output$manhattan_plot_ui <- renderUI({
-      req(gwas_data(), selected_gwas())
+      req(gwas_data())
+      req(.pick_gwas("manhattan_gwas"))
       gwas_qc <- manhattan_qc()
 
       # Preferred: raw data → modifiable ggplot render.
@@ -365,18 +535,24 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         } else {
           "All variants are plotted (fewer than 10 passed the usual P < 1e-3 filter, so the pipeline fell back to showing everything)."
         }
+        legend_items <- list(
+          "Axes" = "Each point is a variant, positioned by chromosome (x) and -log10(P) (y); higher points are more strongly associated.",
+          "Variant filter" = variant_filter_note,
+          "Red dashed line" = "Significance line (default P < 5e-8; adjustable in Plot options)."
+        )
+        # Clump-derived marks only exist when clumping ran.
+        if (isTRUE(config_flags()$clump)) {
+          legend_items <- c(legend_items, list(
+            "Green points" = "Variants clumped with an index variant (part of the same association signal).",
+            "Dark-green diamonds" = "Index (lead) variants below the highlight threshold (adjustable in Plot options).",
+            "Gene labels" = "Nearest gene to each labelled index variant (toggle and threshold in Plot options)."
+          ))
+        }
         return(tagList(
           tags$div(style = "max-width: 1200px;",
             plotOutput(ns("manhattan_plot"), height = "500px")
           ),
-          gd_legend(list(
-            "Axes" = "Each point is a variant, positioned by chromosome (x) and -log10(P) (y); higher points are more strongly associated.",
-            "Variant filter" = variant_filter_note,
-            "Red dashed line" = "Significance line (default P < 5e-8; adjustable in Plot options).",
-            "Green points" = "Variants clumped with an index variant (part of the same association signal).",
-            "Dark-green diamonds" = "Index (lead) variants below the highlight threshold (adjustable in Plot options).",
-            "Gene labels" = "Nearest gene to each labelled index variant (toggle and threshold in Plot options)."
-          ), heading = "How to read this plot")
+          gd_legend(legend_items, heading = "How to read this plot")
         ))
       }
 
@@ -415,8 +591,10 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         # P above that exists in the data, so a looser value is meaningless.
         highlight_threshold  = min(parse_p(input$mh_highlight_threshold, 5e-8), 1e-5),
         label_variants      = isTRUE(input$mh_label),
-        label_threshold     = parse_p(input$mh_label_threshold,     5e-8),
-        font_size           = input$mh_font_size  %||% 12,
+        # Cap at 1e-5 as above — no labelled index variant exists above it.
+        label_threshold     = min(parse_p(input$mh_label_threshold, 5e-8), 1e-5),
+        protein_coding_labels = isTRUE(input$mh_label_pc),
+        font_size           = input$mh_font_size  %||% 14,
         point_size          = input$mh_point_size %||% 0.9,
         theme_fn            = mol_theme_fn(input$mh_theme),
         title               = input$mh_title      %||% "",
@@ -426,6 +604,15 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         col_index    = input$mh_col_index    %||% "#006400"
       )
     })
+
+    mh_dl_units_prev <- reactiveVal("in")
+    dl_units_auto_convert(input, session,
+                           units_id = "mh_dl_units",
+                           width_id = "mh_dl_width",
+                           height_id = "mh_dl_height",
+                           prev_val = mh_dl_units_prev,
+                           dpi_id   = "mh_dl_dpi",
+                           default_dpi = 300)
 
     output$mh_download <- downloadHandler(
       filename = function() {
@@ -444,10 +631,12 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         p <- build_manhattan_plot(
           md,
           sig_threshold       = parse_p(input$mh_sig_threshold,       5e-8),
-          highlight_threshold = parse_p(input$mh_highlight_threshold, 5e-8),
+          # Cap at 1e-5 — the clumping P threshold — so the saved figure
+          # matches the on-screen plot (see renderPlot above).
+          highlight_threshold = min(parse_p(input$mh_highlight_threshold, 5e-8), 1e-5),
           label_variants      = isTRUE(input$mh_label),
-          label_threshold     = parse_p(input$mh_label_threshold,     5e-8),
-          font_size           = input$mh_font_size  %||% 12,
+          label_threshold     = min(parse_p(input$mh_label_threshold, 5e-8), 1e-5),
+          font_size           = input$mh_font_size  %||% 14,
           point_size          = input$mh_point_size %||% 0.9,
           theme_fn            = mol_theme_fn(input$mh_theme),
           title               = input$mh_title      %||% "",
@@ -456,15 +645,12 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
           col_member   = input$mh_col_member   %||% "#2ca02c",
           col_index    = input$mh_col_index    %||% "#006400"
         )
-        w   <- input$mh_dl_width  %||% 12
-        h   <- input$mh_dl_height %||% 5
-        fmt <- input$mh_dl_format %||% "png"
-        switch(fmt,
-          png = grDevices::png(file, width = w, height = h, units = "in",
-                               res = input$mh_dl_dpi %||% 300),
-          pdf = grDevices::pdf(file, width = w, height = h),
-          svg = grDevices::svg(file, width = w, height = h)
-        )
+        open_plot_device(file,
+          fmt   = input$mh_dl_format %||% "png",
+          w     = input$mh_dl_width  %||% 12,
+          h     = input$mh_dl_height %||% 5,
+          units = input$mh_dl_units  %||% "in",
+          dpi   = input$mh_dl_dpi    %||% 300)
         print(p)
         grDevices::dev.off()
       }
@@ -481,8 +667,9 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     })
 
     snp_assoc_lead_data <- reactive({
-      req(gwas_data(), selected_gwas(), input$clumping_type)
-      snp_assoc <- gd_read(gwas_data(), selected_gwas(), "snp_assoc")
+      req(gwas_data(), input$clumping_type)
+      g <- .pick_gwas("lead_gwas"); req(g)
+      snp_assoc <- gd_read(gwas_data(), g, "snp_assoc")
       snp_assoc_lead <- NULL
       if (input$clumping_type == "ld_clumping") {
         snp_assoc_lead <- snp_assoc$clump
@@ -494,7 +681,19 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
 
       req(snp_assoc_lead)
 
-      snp_assoc_lead <- snp_assoc_lead[, names(snp_assoc_lead) %in% c("CHR","BP","SNP","A1","A2","BETA","SE","P","NearestGene"), with = F]
+      # FREQ = effect-allele frequency reported in the GWAS; REF.FREQ = allele
+      # frequency in the ancestry-matched reference panel (both carried through
+      # from the cleaned sumstats, if present). NearestGene kept last.
+      snp_assoc_lead <- snp_assoc_lead[, names(snp_assoc_lead) %in% c("CHR","BP","SNP","A1","A2","BETA","SE","P","FREQ","REF.FREQ","NearestGene","NearestGeneProteinCoding"), with = F]
+
+      # Optionally show the nearest PROTEIN-CODING gene instead (companion column
+      # from process_clump.R; absent in older bundles and for COJO). Swap into the
+      # single NearestGene column so the table layout is unchanged, then drop it.
+      if ("NearestGeneProteinCoding" %in% names(snp_assoc_lead)) {
+        if (isTRUE(input$lead_pc_only))
+          snp_assoc_lead[, NearestGene := NearestGeneProteinCoding]
+        snp_assoc_lead[, NearestGeneProteinCoding := NULL]
+      }
 
       snp_assoc_lead$P <- as.numeric(snp_assoc_lead$P)
 
@@ -502,6 +701,9 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
 
       snp_assoc_lead$BETA <- round(snp_assoc_lead$BETA, 2)
       snp_assoc_lead$SE <- round(snp_assoc_lead$SE, 2)
+      for (cc in c("FREQ", "REF.FREQ"))
+        if (cc %in% names(snp_assoc_lead))
+          snp_assoc_lead[[cc]] <- round(as.numeric(snp_assoc_lead[[cc]]), 4)
 
       snp_assoc_lead <- snp_assoc_lead[order(snp_assoc_lead$CHR, snp_assoc_lead$BP), ]
 
@@ -512,10 +714,11 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     # signals exceeds the LD reference sample size (~503, 1000 Genomes EUR). package_results
     # carries snp_assoc$cojo_status so we can flag partial results, or a full failure.
     output$cojo_status_message <- renderUI({
-      req(gwas_data(), selected_gwas(), input$clumping_type)
+      req(gwas_data(), input$clumping_type)
+      g <- .pick_gwas("lead_gwas"); req(g)
       if (input$clumping_type != "cojo_analysis") return(NULL)
 
-      cojo_status <- gd_read(gwas_data(), selected_gwas(), "snp_assoc")$cojo_status
+      cojo_status <- gd_read(gwas_data(), g, "snp_assoc")$cojo_status
       if (is.null(cojo_status) || !isTRUE(cojo_status$any_failed)) return(NULL)
 
       failed_txt <- paste(cojo_status$failed_chrs, collapse = ", ")
@@ -546,14 +749,29 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       }
     })
 
+    # Under COJO the table rows aren't selectable (no locus plot); point users to
+    # the LD-based clumping table, where selecting a row opens a locus plot. Only
+    # shown when clumping was actually run.
+    output$cojo_locus_hint <- renderUI({
+      req(input$clumping_type, config_flags())
+      if (!identical(input$clumping_type, "cojo_analysis")) return(NULL)
+      if (!isTRUE(config_flags()$clump)) return(NULL)
+      div(style = paste0("background-color:#eef3fb; border:1px solid #cfe0f3; ",
+                         "border-radius:8px; padding:10px 14px; color:#2c3e50; margin-bottom:12px;"),
+          icon("circle-info"),
+          HTML(paste0(" Interactive locus plots are available under <strong>LD-based clumping</strong>: ",
+                      "choose that method (<em>Select method</em>, left) and click a lead-variant row to open one.")))
+    })
+
     # Distinct from the COJO reference-too-small banner above: this fires when the
     # analysis ran fine but simply found no variants passing the threshold (the
     # common underpowered-GWAS case). Suppressed when the COJO failure banner shows.
     output$lead_status_message <- renderUI({
-      req(gwas_data(), selected_gwas(), input$clumping_type)
+      req(gwas_data(), input$clumping_type)
+      g <- .pick_gwas("lead_gwas"); req(g)
 
       if (input$clumping_type == "cojo_analysis") {
-        cojo_status <- gd_read(gwas_data(), selected_gwas(), "snp_assoc")$cojo_status
+        cojo_status <- gd_read(gwas_data(), g, "snp_assoc")$cojo_status
         if (!is.null(cojo_status) && isTRUE(cojo_status$any_failed)) return(NULL)
       }
 
@@ -582,12 +800,14 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
         "CHR / BP" = "Chromosome and base-pair position of the lead variant (genome build as identified on the QC Summary tab).",
         "SNP" = "Variant identifier (rsID).",
         "A1 / A2" = "Effect allele (A1) and other allele (A2); BETA is expressed per copy of A1.",
+        "FREQ" = "A1 (effect-allele) frequency as reported in the GWAS, where available.",
+        "REF.FREQ" = "A1 frequency in the ancestry-matched reference panel used for QC and clumping, where available.",
         "NearestGene" = "Gene nearest to the lead variant (not necessarily the causal gene)."
       )
       if (input$clumping_type == "cojo_analysis") {
         items <- c(list(
           "Method (COJO)" = paste0(
-            "GCTA-COJO runs a stepwise conditional & joint analysis, keeping variants that stay ",
+            "COJO (Manc-COJO) runs a stepwise conditional & joint analysis, keeping variants that stay ",
             "genome-wide significant after conditioning on each other - i.e. approximately ",
             "independent association signals at a locus.")),
           common,
@@ -605,83 +825,61 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       gd_legend(items, heading = "Column guide")
     })
 
+    # Protein-coding toggle for the lead-variant table — shown only for LD
+    # clumping and only when the bundle carries the NearestGeneProteinCoding
+    # column with data (older bundles / COJO have none).
+    output$lead_pc_ui <- renderUI({
+      req(gwas_data(), input$clumping_type)
+      if (input$clumping_type != "ld_clumping") return(NULL)
+      g <- .pick_gwas("lead_gwas"); req(g)
+      cl <- tryCatch(gd_read(gwas_data(), g, "snp_assoc")$clump, error = function(e) NULL)
+      if (is.null(cl) || !("NearestGeneProteinCoding" %in% names(cl))) return(NULL)
+      vals <- as.character(cl$NearestGeneProteinCoding)
+      if (all(is.na(vals) | vals %in% c("", "NA"))) return(NULL)
+      checkboxInput(ns("lead_pc_only"),
+                    "Restrict nearest gene to protein-coding genes", value = FALSE)
+    })
+
     output$snp_assoc_lead_table <- renderDataTable({
+      d <- snp_assoc_lead_data()
+      # Column indices are resolved by name (0-indexed) because the column set
+      # differs between clumping (carries FREQ / REF.FREQ) and COJO.
+      p_idx  <- match("P", names(d)) - 1L
+      ng_idx <- match("NearestGene", names(d)) - 1L
+      last   <- ncol(d) - 1L
       js <- c(
         "function(row, data, displayNum, index){",
-        "  var x = data[7];",
-        "  $('td:eq(7)', row).html(x.toExponential(2));",
+        sprintf("  var x = data[%d];", p_idx),
+        sprintf("  if (x !== null && x !== '') $('td:eq(%d)', row).html((+x).toExponential(2));", p_idx),
         "}"
       )
 
-      datatable(snp_assoc_lead_data(), rownames = F, width = 7,
-        selection = list(mode = 'single', target = 'row'),
+      # Row selection drives the locus plot, which is only meaningful under LD
+      # clumping; disable selection entirely for COJO (a hint above points users
+      # to the clumping table instead).
+      sel <- if (identical(input$clumping_type, "ld_clumping"))
+        list(mode = 'single', target = 'row') else 'none'
+      datatable(d, rownames = F, width = 7,
+        selection = sel,
         options = list(
           rowCallback = JS(js),
-          columnDefs = list(list(className = 'dt-center', targets = 0:7),
-                            list(width = '60px', targets = 7),
-                            list(width = '600px', targets = 8))))
-    })
-
-    output$locus_plot_ui <- renderUI({
-      req(gwas_data(), selected_gwas(), input$clumping_type)
-
-      if (input$clumping_type != "ld_clumping") {
-        return(div(
-          style = "padding: 20px; text-align: center; color: #6c757d; font-style: italic;",
-          "Locus plots are available for LD-based clumping results only."
-        ))
-      }
-
-      locus_plots <- gd_read(gwas_data(), selected_gwas(), "snp_assoc")$locus_plots
-
-      if (is.null(locus_plots) || length(locus_plots) == 0) {
-        return(div(
-          style = "background-color: #e9ecef; border-radius: 8px; padding: 30px 20px; text-align: center; color: #6c757d;",
-          icon("chart-area", style = "font-size: 1.5em;"),
-          br(), br(),
-          tags$strong("No locus plots available"),
-          br(),
-          "Locus plots are generated for index variants with p < 1e-5 (top 50 by p-value)."
-        ))
-      }
-
-      selected_row <- input$snp_assoc_lead_table_rows_selected
-      if (is.null(selected_row) || length(selected_row) == 0) {
-        return(div(
-          style = "padding: 20px; text-align: center; color: #6c757d; font-style: italic;",
-          "Select a variant from the table above to view its locus plot."
-        ))
-      }
-
-      tbl <- snp_assoc_lead_data()
-      if (selected_row > nrow(tbl)) return(NULL)
-      snp_id <- as.character(tbl[selected_row, "SNP"][[1]])
-
-      b64 <- locus_plots[[snp_id]]
-      if (is.null(b64)) {
-        return(div(
-          style = "padding: 20px; text-align: center; color: #6c757d; font-style: italic;",
-          paste0("No locus plot available for ", snp_id,
-                 " (variant may be outside the top 50 loci by p-value).")
-        ))
-      }
-
-      tags$img(
-        src = paste0("data:image/png;base64,", b64),
-        style = "max-width: 100%; height: auto;"
-      )
+          columnDefs = c(
+            list(list(className = 'dt-center', targets = 0:last),
+                 list(width = '60px', targets = p_idx)),
+            if (!is.na(ng_idx)) list(list(width = '600px', targets = ng_idx)))))
     })
 
     snp_assoc_finemap_data <- reactive({
-      req(gwas_data(), selected_gwas(), input$l_param)
-      snp_assoc <- gd_read(gwas_data(), selected_gwas(), "snp_assoc")
+      req(gwas_data(), input$l_param)
+      g <- .pick_gwas("finemap_gwas"); req(g)
+      susie <- gd_snp_susie(gwas_data(), g)
       snp_assoc_finemap <- NULL
       if (input$l_param == "L1") {
-        snp_assoc_finemap <- snp_assoc$susie$L1
+        snp_assoc_finemap <- susie$L1
       }
 
       if (input$l_param == "L10") {
-        snp_assoc_finemap <- snp_assoc$susie$L10
+        snp_assoc_finemap <- susie$L10
       }
 
       req(snp_assoc_finemap)
@@ -690,6 +888,37 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
       snp_assoc_finemap$cs_avg_r2 <- NULL
       snp_assoc_finemap$cs_min_r2 <- NULL
       snp_assoc_finemap$TopPIP <- round(snp_assoc_finemap$TopPIP, 2)
+
+      # Append CALDERA's top gene + probability for the SAME L (feedback i.2).
+      # CALDERA is keyed by (locus = lead variant, cs, L); the fine-mapping
+      # table's SNP column is that lead variant, so join on (SNP, cs).
+      cal <- tryCatch(gd_read(gwas_data(), g, "caldera"), error = function(e) NULL)
+      if (!is.null(cal) && nrow(cal) > 0 && "SNP" %in% names(snp_assoc_finemap)) {
+        cal <- as.data.frame(cal)
+        Lval <- if (identical(input$l_param, "L10")) 10L else 1L
+        if ("L" %in% names(cal)) cal <- cal[suppressWarnings(as.integer(cal$L)) == Lval, , drop = FALSE]
+        cal$caldera <- suppressWarnings(as.numeric(cal$caldera))
+        cal <- cal[is.finite(cal$caldera), , drop = FALSE]
+        if (nrow(cal) > 0) {
+          top <- do.call(rbind, lapply(
+            split(cal, list(cal$locus, cal$cs), drop = TRUE), function(x) {
+              r <- x[which.max(x$caldera), , drop = FALSE]
+              # Canonicalise the CALDERA (GENCODE) symbol so it matches the
+              # biomart-derived Gene column spelling in the same table.
+              ck <- if ("ensgid" %in% names(r) && !is.na(r$ensgid) && r$ensgid != "")
+                as.character(r$ensgid) else as.character(r$gene)
+              ch <- harmonise_genes(ck)
+              cdisp <- if (!is.na(ch$symbol) && !grepl("^ENSG", ch$symbol)) ch$symbol else as.character(r$gene)
+              data.frame(SNP = as.character(r$locus), cs = as.integer(r$cs),
+                         `CALDERA top gene` = cdisp,
+                         `CALDERA prob` = round(r$caldera, 3),
+                         check.names = FALSE, stringsAsFactors = FALSE)
+            }))
+          snp_assoc_finemap$cs <- as.integer(snp_assoc_finemap$cs)
+          snp_assoc_finemap <- merge(snp_assoc_finemap, top,
+                                     by = c("SNP", "cs"), all.x = TRUE, sort = FALSE)
+        }
+      }
 
       return(snp_assoc_finemap)
     })
@@ -701,7 +930,8 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     }
 
     output$finemap_status_message <- renderUI({
-      req(gwas_data(), selected_gwas(), input$l_param)
+      req(gwas_data(), input$l_param)
+      req(.pick_gwas("finemap_gwas"))
       if (!finemap_is_empty(snp_assoc_finemap_data())) return(NULL)
       div(
         style = "background-color: #e9ecef; border-radius: 8px; padding: 30px 20px; text-align: center; color: #6c757d;",
@@ -715,10 +945,456 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags) {
     })
 
     output$snp_assoc_finemap_table <- renderDataTable({
-      df <- snp_assoc_finemap_data()
+      df <- as.data.frame(snp_assoc_finemap_data())
       req(!finemap_is_empty(df))
-      datatable(df, rownames = F, width = 7, options = list(
-        columnDefs = list(list(className = 'dt-center', targets = 0:5))))
+      # merge() moves the join keys first; restore a readable column order.
+      # (as.data.frame above: susie blocks are data.tables, where `dt[, c(cols)]`
+      # would return the name vector rather than reordered columns.)
+      ord <- c("CHR", "BP", "SNP", "cs", "NSNP", "TopPIP", "Gene",
+               "CALDERA top gene", "CALDERA prob")
+      df <- df[, c(intersect(ord, names(df)), setdiff(names(df), ord)), drop = FALSE]
+      # Canonicalise each gene in the (possibly comma-separated) biomart Gene
+      # column so its spelling matches the CALDERA top gene column.
+      if ("Gene" %in% names(df)) {
+        gl <- strsplit(as.character(df$Gene), ",\\s*")
+        df$Gene <- vapply(gl, function(parts) {
+          parts <- parts[!is.na(parts) & nzchar(parts)]
+          if (!length(parts)) return(NA_character_)
+          h <- harmonise_genes(parts)
+          disp <- ifelse(!is.na(h$symbol) & !grepl("^ENSG", h$symbol), h$symbol, parts)
+          paste(unique(disp), collapse = ", ")
+        }, character(1))
+        # Parallel biotype column, only when the reference carries biotype.
+        bt <- vapply(gl, function(parts) {
+          parts <- parts[!is.na(parts) & nzchar(parts)]
+          if (!length(parts)) return(NA_character_)
+          b <- harmonise_genes(parts)$biotype
+          if (all(is.na(b))) NA_character_ else paste(unique(b[!is.na(b)]), collapse = ", ")
+        }, character(1))
+        if (any(!is.na(bt))) {
+          bt[is.na(bt)] <- "—"
+          pos <- match("Gene", names(df))
+          df <- data.frame(df[, seq_len(pos), drop = FALSE],
+                           `Gene biotype` = bt,
+                           df[, setdiff(seq_len(ncol(df)), seq_len(pos)), drop = FALSE],
+                           check.names = FALSE, stringsAsFactors = FALSE)
+        }
+      }
+      datatable(df, rownames = F, width = 7, selection = "none", options = list(
+        columnDefs = list(list(className = 'dt-center', targets = "_all"))))
     })
+
+    # ======================================================================
+    # Locus plot (enriched fine-mapping dashboard) — builders in mod_locus_plot.R
+    # ======================================================================
+    # Fine-mapped loci (SuSiE leads) at the currently-selected dashboard L.
+    lp_loci <- reactive({
+      req(gwas_data())
+      g <- .pick_gwas("lead_gwas"); req(g)
+      su <- gd_snp_susie(gwas_data(), g)
+      st <- if (!is.null(su)) su[[input$lp_l %||% "L1"]] else NULL
+      if (is.null(st) || nrow(st) == 0) return(character(0))
+      sort(unique(as.character(st$SNP[!is.na(st$SNP)])))
+    })
+    # Does this bundle support the interactive dashboard? True when the pipeline
+    # marked it (clump ran under a dashboard-aware pipeline) OR it carries the
+    # new per-locus fine-mapping data (older fine-mapped bundles predating the
+    # marker). Older bundles without either fall back to static locus PNGs.
+    lp_dashboard_supported <- reactive({
+      g <- .pick_gwas("lead_gwas"); req(gwas_data(), g)
+      sa <- tryCatch(gd_read(gwas_data(), g, "snp_assoc"), error = function(e) NULL)
+      su <- gd_snp_susie(gwas_data(), g)
+      if (is.null(sa) && is.null(su)) return(FALSE)
+      isTRUE(sa$locus_plot_v2) ||
+        (!is.null(su) && (!is.null(su$locus_pip_L1) ||
+                          !is.null(su$locus_pip_L10) ||
+                          !is.null(su$ld_to_lead)))
+    })
+    # Does ANY fine-mapping (SuSiE credible set) exist in this bundle? Governs the
+    # "no credible set at this L" note (not whether the dashboard shows at all).
+    lp_fm_any <- reactive({
+      g <- .pick_gwas("lead_gwas"); req(gwas_data(), g)
+      su <- gd_snp_susie(gwas_data(), g)
+      if (is.null(su)) return(FALSE)
+      length(c(su$L1$SNP, su$L10$SNP)) > 0
+    })
+    # Locus = lead variant of the clicked row in the lead-variant table. The
+    # dashboard keys off clump/COJO leads (clumping is the hard requirement);
+    # fine-mapping-dependent panels degrade when a lead isn't fine-mapped.
+    lp_selected_locus <- reactive({
+      sel <- input$snp_assoc_lead_table_rows_selected
+      if (is.null(sel) || !length(sel)) return(NULL)
+      tbl <- snp_assoc_lead_data()
+      if (sel > nrow(tbl)) return(NULL)
+      as.character(tbl[sel, "SNP"][[1]])
+    })
+    lp_valid_locus <- reactive(lp_selected_locus())
+
+    # Status / prompt line above the plot.
+    output$lp_status <- renderUI({
+      leads <- tryCatch(nrow(snp_assoc_lead_data()), error = function(e) 0L)
+      if (is.null(leads) || leads == 0)
+        return(div(class = "gd-legend", em("No lead variants for the selected method.")))
+      sel <- lp_selected_locus()
+      if (is.null(sel))
+        return(div(class = "gd-legend", em("Select a lead-variant row above to view its locus plot.")))
+      # Fine-mapping ran, but not for this lead at the current L: the fine-mapping
+      # panel and credible-set bands are omitted; the rest of the plot still shows.
+      if (isTRUE(lp_fm_any()) && !(sel %in% lp_loci())) {
+        l_now <- input$lp_l %||% "L1"
+        return(div(class = "gd-legend", em(sprintf(
+          "%s has no credible set at %s — showing the association and gene panels only.",
+          sel, l_now))))
+      }
+      NULL
+    })
+
+    # The locus-plot area: the interactive dashboard on supported bundles, or the
+    # static locuszoom PNGs (old behaviour) on bundles that predate it.
+    output$lp_section <- renderUI({
+      # The locus plot is only meaningful for LD-based clumping; hide the whole
+      # section (header included) under COJO. Gated here, not in the baked
+      # lead_single_body, so it reacts to method switches.
+      if (!identical(input$clumping_type, "ld_clumping")) return(NULL)
+      header <- tags$h4("Locus plot")
+      if (isTRUE(lp_dashboard_supported())) {
+        tagList(
+          header,
+          uiOutput(ns("lp_status")),
+          uiOutput(ns("lp_controls_ui")),
+          tags$div(style = "max-width: 1100px;",
+                   plotOutput(ns("lp_plot"), height = "auto")),
+          uiOutput(ns("lp_legends")),
+          tags$hr(),
+          tags$h5("Gene association summary (genes in positional order)"),
+          uiOutput(ns("lp_grid_controls_ui")),
+          uiOutput(ns("lp_grid_ui")),
+          uiOutput(ns("lp_grid_legend")),
+          tags$div(style = "height: 350px;")   # space so the figure can scroll to the bottom
+        )
+      } else {
+        tagList(header, uiOutput(ns("lp_static_ui")))
+      }
+    })
+
+    # Static locus-plot PNG for older bundles (row-click selected), restoring the
+    # pre-dashboard behaviour.
+    output$lp_static_ui <- renderUI({
+      req(gwas_data()); g <- .pick_gwas("lead_gwas"); req(g)
+      locus_plots <- tryCatch(gd_read(gwas_data(), g, "snp_assoc")$locus_plots, error = function(e) NULL)
+      msg <- function(txt) div(style = "padding: 20px; color: #6c757d; font-style: italic;", txt)
+      if (is.null(locus_plots) || length(locus_plots) == 0)
+        return(msg("No locus plots are available for this submission."))
+      sel <- input$snp_assoc_lead_table_rows_selected
+      if (is.null(sel) || !length(sel))
+        return(msg("Select a variant from the table above to view its locus plot."))
+      tbl <- snp_assoc_lead_data(); if (sel > nrow(tbl)) return(NULL)
+      snp_id <- as.character(tbl[sel, "SNP"][[1]])
+      b64 <- locus_plots[[snp_id]]
+      if (is.null(b64))
+        return(msg(paste0("No locus plot available for ", snp_id,
+                          " (variant may be outside the top 50 loci by p-value).")))
+      tags$img(src = paste0("data:image/png;base64,", b64), style = "max-width: 100%; height: auto;")
+    })
+
+    # Controls render once per bundle (not per-locus, so a row click doesn't
+    # rebuild them and reset the user's panel/HC choices). The region inputs are
+    # synced per locus by updateNumericInput, below.
+    output$lp_controls_ui <- renderUI({
+      if (!isTRUE(lp_dashboard_supported())) return(NULL)
+      # Offer L10 only when the bundle actually carries L10 fine-mapping.
+      su0 <- gd_snp_susie(gwas_data(), .pick_gwas("lead_gwas"))
+      has_l10 <- !is.null(su0) && (!is.null(su0$L10) || !is.null(su0$locus_pip_L10))
+      tagList(
+        fluidRow(
+          column(3, radioButtons(ns("lp_l"), "L parameter:",
+                                 choices = if (isTRUE(has_l10)) c("L1" = "L1", "L10" = "L10") else c("L1" = "L1"),
+                                 selected = isolate(input$lp_l) %||% "L1", inline = TRUE)),
+          column(3, radioButtons(ns("lp_pip_type"), "PIP shown:",
+                                 choices = c("Marginal" = "marginal", "Per-cs (alpha)" = "alpha"),
+                                 selected = "marginal", inline = TRUE)),
+          column(3, checkboxInput(ns("lp_pc_only"), "Protein-coding genes only", FALSE))),
+        fluidRow(
+          column(4, numericInput(ns("lp_lo"), "Region start (Mb):", value = NA, step = 0.05)),
+          column(4, numericInput(ns("lp_hi"), "Region end (Mb):", value = NA, step = 0.05)),
+          column(4, tags$div(style = "margin-top:25px;",
+                    actionButton(ns("lp_reset_region"), "Reset to locus", class = "btn btn-default btn-sm")))),
+        fluidRow(column(12, checkboxGroupInput(ns("lp_hc"), "Mark high-confidence genes:",
+                       choices = c("CALDERA ≥ 0.5" = "caldera", "Coding (alpha ≥ 0.5)" = "coding",
+                                   "Nearest gene" = "nearest", "Colocalised (E/S/P)" = "coloc"),
+                       selected = c("caldera", "coding", "coloc"), inline = TRUE))),
+        fluidRow(column(12, checkboxGroupInput(ns("lp_panels"), "Panels to show:",
+                       choices = c("Association (Manhattan)" = "A", "Fine-mapping" = "B", "Genes" = "C"),
+                       selected = c("A", "B", "C"), inline = TRUE))),
+        tags$details(class = "gd-details", style = "margin-top:8px;margin-bottom:10px;",
+          tags$summary("Plot options"),
+          tags$div(class = "gd-details-body",
+            fluidRow(
+              column(4, sliderInput(ns("lp_font"), "Font size (pt):", min = 8, max = 22, value = 14, step = 1),
+                        selectInput(ns("lp_theme"), "Theme:",
+                          choices = c("Black & white"="bw","Minimal"="minimal","Classic"="classic","Light"="light"), selected = "bw")),
+              column(4, selectInput(ns("lp_dl_format"), "Download format:", choices = c("PNG"="png","PDF"="pdf","SVG"="svg")),
+                        numericInput(ns("lp_dl_dpi"), "DPI (PNG):", value = 300, min = 72, max = 600, step = 1)),
+              column(4, numericInput(ns("lp_dl_w"), "Width (in):", value = 10, min = 3, max = 30, step = 0.5),
+                        numericInput(ns("lp_dl_h"), "Height (in):", value = 8, min = 2, max = 60, step = 0.5))),
+            downloadButton(ns("lp_download"), "Download plot", class = "btn btn-default btn-sm")))
+      )
+    })
+
+    # Which locus-plot analyses ran for the selected lead — gates the controls so
+    # only applicable options are offered (suggestive leads lack fine-mapping /
+    # CALDERA / coding; any locus hides options for analyses not in the config).
+    lp_avail <- reactive({
+      g <- .pick_gwas("lead_gwas"); req(gwas_data(), g)
+      loc <- lp_selected_locus(); req(loc)
+      lp_locus_avail(gwas_data(), g, loc, input$lp_l %||% "L1", config_flags())
+    })
+
+    # Apply availability to the (once-rendered) controls on each lead selection:
+    # toggle the fine-mapping L/PIP radios, and prune the HC-mark and panel
+    # choices. isolate() preserves the user's current ticks among still-available
+    # options without making this observer depend on them (no feedback loop).
+    observeEvent(lp_avail(), {
+      av <- lp_avail()
+      shinyjs::toggle(id = ns("lp_l"),        condition = isTRUE(av$fm))
+      shinyjs::toggle(id = ns("lp_pip_type"), condition = isTRUE(av$fm))
+      marks <- c("CALDERA ≥ 0.5" = "caldera", "Coding (alpha ≥ 0.5)" = "coding",
+                 "Nearest gene" = "nearest", "Colocalised (E/S/P)" = "coloc")[
+                   c(isTRUE(av$caldera), isTRUE(av$coding), isTRUE(av$nearest), isTRUE(av$coloc))]
+      updateCheckboxGroupInput(session, "lp_hc", choices = marks,
+        selected = intersect(isolate(input$lp_hc), unname(marks)), inline = TRUE)
+      panels <- c("Association (Manhattan)" = "A", "Fine-mapping" = "B", "Genes" = "C")[
+                   c(TRUE, isTRUE(av$fm), TRUE)]
+      updateCheckboxGroupInput(session, "lp_panels", choices = panels,
+        selected = intersect(isolate(input$lp_panels), unname(panels)), inline = TRUE)
+    })
+
+    # Natural window (no override) for defaulting / resetting the BP-limit inputs.
+    lp_natural_window <- reactive({
+      g <- .pick_gwas("lead_gwas"); req(gwas_data(), g, lp_valid_locus())
+      d <- lp_build_locus_data(gwas_data(), g, lp_valid_locus(), input$lp_l %||% "L1", win_override = NULL)
+      if (is.null(d)) NULL else d$window
+    })
+    # Debounce only the typing of the region bounds, so a redraw doesn't fire on
+    # every keystroke.
+    lp_win_raw <- shiny::debounce(reactive({
+      lo <- suppressWarnings(as.numeric(input$lp_lo)); hi <- suppressWarnings(as.numeric(input$lp_hi))
+      # length guards first: before the inputs are created as.numeric(NULL) is
+      # numeric(0), and is.na(numeric(0)) || ... errors ("missing value").
+      if (length(lo) != 1 || length(hi) != 1 || is.na(lo) || is.na(hi) || hi <= lo) NULL else c(lo, hi)
+    }), 800)
+    # The applied region override, kept in a de-duped reactiveVal so a no-op
+    # change doesn't re-run lp_data (which would fade/redraw the plot for no
+    # reason). It is NULL when there is no meaningful override — either the
+    # region matches the locus's natural window (e.g. just after a locus switch
+    # resets the inputs), or the region is stale from a previously-selected
+    # locus (doesn't overlap the new window) — so switching locus renders the
+    # natural window exactly once, with no second redraw.
+    lp_override_rv <- reactiveVal(NULL)
+    observe({
+      v <- lp_win_raw()
+      newval <- if (is.null(v)) NULL else {
+        nw <- lp_natural_window()   # only evaluated once a region is set (avoids a startup req-halt)
+        if (!is.null(nw) && (v[2] < nw[1] || v[1] > nw[2])) NULL
+        else if (!is.null(nw) && isTRUE(all.equal(round(v, 3), round(nw, 3)))) NULL
+        else v
+      }
+      if (!identical(isolate(lp_override_rv()), newval)) lp_override_rv(newval)
+    })
+    lp_data <- reactive({
+      g <- .pick_gwas("lead_gwas"); req(gwas_data(), g, lp_valid_locus())
+      lp_build_locus_data(gwas_data(), g, lp_valid_locus(), input$lp_l %||% "L1",
+                          pip_type = input$lp_pip_type %||% "marginal",
+                          pc_only = isTRUE(input$lp_pc_only),
+                          hc_methods = input$lp_hc %||% character(0),
+                          win_override = lp_override_rv())
+    })
+    .lp_set_region <- function() {
+      nw <- lp_natural_window(); if (is.null(nw)) return()
+      updateNumericInput(session, "lp_lo", value = round(nw[1], 3))
+      updateNumericInput(session, "lp_hi", value = round(nw[2], 3))
+    }
+    # Reset the region whenever the locus (clicked row) or L changes.
+    observeEvent(list(lp_valid_locus(), input$lp_l), .lp_set_region())
+    observeEvent(input$lp_reset_region, .lp_set_region())
+
+    lp_nrows <- reactive({
+      if (is.null(lp_valid_locus())) return(1L)   # keep the plot-height fn from erroring when nothing is selected
+      d <- lp_data(); if (is.null(d) || is.null(d$genes)) 1L else max(d$genes$row) })
+    lp_panels_sel <- reactive({ s <- input$lp_panels; if (is.null(s)) c("A","B","C") else s })
+
+    lp_h_px <- reactive({
+      sel <- lp_panels_sel(); h <- 0
+      if ("A" %in% sel) h <- h + 240
+      if ("B" %in% sel) h <- h + 240
+      if ("C" %in% sel) h <- h + 120 + 20 * lp_nrows()
+      max(280, h + 30)
+    })
+
+    # Locus plot image = the continuous-x panels A/B/C (shared position axis via
+    # cowplot). The gene x method summary grid (D) is a SEPARATE image below with
+    # its own controls + download.
+    lp_build <- function() {
+      d <- lp_data(); if (is.null(d)) return(NULL)
+      sel <- lp_panels_sel()
+      tf <- mol_theme_fn(input$lp_theme %||% "bw"); fs <- input$lp_font %||% 14
+      gene_h <- max(0.9, 0.3 + 0.16 * lp_nrows())
+      cont <- list(); rh <- numeric(0)
+      if ("A" %in% sel) { pA <- build_locus_assoc_panel(d, font_size = fs, theme_fn = tf)
+                          if (!is.null(pA)) { cont <- c(cont, list(pA)); rh <- c(rh, 1.0) } }
+      if ("B" %in% sel) { pB <- build_locus_finemap_panel(d, font_size = fs, theme_fn = tf)
+                          if (!is.null(pB)) { cont <- c(cont, list(pB)); rh <- c(rh, 1.0) } }
+      if ("C" %in% sel) { pC <- build_locus_gene_panel(d, font_size = fs, theme_fn = tf)
+                          if (!is.null(pC)) { cont <- c(cont, list(pC)); rh <- c(rh, gene_h) } }
+      stack <- assemble_locus_plot(cont, rel_heights = rh)
+      if (is.null(stack) || !("A" %in% sel) || is.null(d$assoc)) return(stack)
+      # Horizontal LD r² legend above the association (Manhattan) panel.
+      cowplot::plot_grid(lp_ld_legend(fs, horizontal = TRUE), stack,
+                         ncol = 1, rel_heights = c(0.05, 1))
+    }
+
+    output$lp_plot <- renderPlot({
+      p <- lp_build()
+      if (!is.null(p)) p else { grid::grid.newpage(); grid::grid.text("No data for this locus.") }
+    }, height = function() lp_h_px())
+
+    # ---- Gene association summary grid (panel D) — separate, own controls ----
+    lp_grid_opts <- reactive({
+      d <- lp_data(); if (is.null(d)) return(list(methods = character(0), expr = character(0), protein = character(0)))
+      g <- .pick_gwas("lead_gwas"); req(g)
+      tryCatch(lp_grid_options(gwas_data(), g, config_flags(), d),
+               error = function(e) list(methods = character(0), expr = character(0), protein = character(0)))
+    })
+    lpg_panels_sel <- reactive(unique(c(input$lpg_expr, input$lpg_protein)))
+    output$lp_grid_controls_ui <- renderUI({
+      o <- lp_grid_opts()
+      if (length(o$methods) == 0)
+        return(div(class = "gd-legend", em("No molecular-association results with a gene in this window.")))
+      m_labels <- gsub("\n", " ", o$methods)
+      # Default to L=1 variants (L=10 available to add), like the mol-assoc summary.
+      m_default <- o$methods[!o$methods %in% c("SuSiE (L=10)", "CALDERA (L=10)")]
+      tagList(
+        tags$details(class = "gd-details", style = "margin-bottom:6px;",
+          tags$summary("Filter data"),
+          tags$div(class = "gd-details-body",
+            fluidRow(
+              column(4, selectInput(ns("lpg_methods"), "Include results from these methods:",
+                                    choices = setNames(o$methods, m_labels), selected = m_default, multiple = TRUE)),
+              column(4, selectInput(ns("lpg_expr"), "Include expression / splicing panels:",
+                                    choices = o$expr, selected = o$expr, multiple = TRUE)),
+              column(4, selectInput(ns("lpg_protein"), "Include protein panels:",
+                                    choices = o$protein, selected = o$protein, multiple = TRUE))))),
+        tags$details(class = "gd-details", style = "margin-bottom:8px;",
+          tags$summary("Plot options"),
+          tags$div(class = "gd-details-body",
+            fluidRow(
+              column(4, sliderInput(ns("lpg_font"), "Font size (pt):", min = 8, max = 22, value = 14, step = 1),
+                        selectInput(ns("lpg_theme"), "Theme:",
+                          choices = c("Black & white"="bw","Minimal"="minimal","Classic"="classic","Light"="light"), selected = "bw")),
+              column(4, selectInput(ns("lpg_dl_format"), "Download format:", choices = c("PNG"="png","PDF"="pdf","SVG"="svg")),
+                        numericInput(ns("lpg_dl_dpi"), "DPI (PNG):", value = 300, min = 72, max = 600, step = 1)),
+              column(4, numericInput(ns("lpg_dl_w"), "Width (in):", value = 12, min = 3, max = 40, step = 0.5),
+                        numericInput(ns("lpg_dl_h"), "Height (in):", value = 5, min = 2, max = 60, step = 0.5))),
+            downloadButton(ns("lpg_download"), "Download summary", class = "btn btn-default btn-sm")))
+      )
+    })
+    lp_grid_build <- function() {
+      d <- lp_data(); if (is.null(d)) return(NULL)
+      g <- .pick_gwas("lead_gwas"); req(g)
+      tryCatch(build_locus_assoc_grid(gwas_data(), g, config_flags(), d,
+               methods = input$lpg_methods, panels = lpg_panels_sel(),
+               font_size = input$lpg_font %||% 14, theme_fn = mol_theme_fn(input$lpg_theme %||% "bw")),
+               error = function(e) NULL)
+    }
+    lpg_dims <- reactive({
+      d <- lp_data(); if (is.null(d)) return(list(nrows = 6L, ngenes = 10L, nlegends = 2L))
+      g <- .pick_gwas("lead_gwas")
+      tryCatch(lp_grid_dims(gwas_data(), g, config_flags(), d, input$lpg_methods, lpg_panels_sel()),
+               error = function(e) list(nrows = 6L, ngenes = 10L, nlegends = 2L))
+    })
+    # Size adapts to genes (width) + methods/panels (height), like the mol-assoc plot.
+    # The colourbars are horizontal across the top, so they add one legend-row band
+    # to the height (not a per-legend stack) and set a minimum width so they fit.
+    output$lp_grid_ui <- renderUI({
+      dm <- lpg_dims()
+      w <- max(640, 240 + 26 * dm$ngenes)   # min width holds the horizontal legend row
+      h <- max(220, 90 + 24 * dm$nrows) + (if ((dm$nlegends %||% 0) > 0) 120 else 0)
+      tags$div(style = "overflow-x: auto;",
+        plotOutput(ns("lp_grid"), width = paste0(w, "px"), height = paste0(h, "px")))
+    })
+    output$lp_grid <- renderPlot({
+      p <- lp_grid_build()
+      if (!is.null(p)) p else { grid::grid.newpage()
+        grid::grid.text("No molecular-association results for the selected methods/panels in this window.") }
+    })
+    # Legend beneath the grid, mirroring the Molecular Associations summary plot.
+    output$lp_grid_legend <- renderUI({
+      if (length(lp_grid_opts()$methods) == 0) return(NULL)
+      gd_legend(list(
+        "Rows / columns" = "Each column is a gene (in genomic-position order); each row is a reference panel, grouped by method in the facet headers.",
+        "TWAS/PWAS Z-score (blue→red)" = "Directional association Z for TWAS / PWAS / SMR: blue = the molecular feature is lower with the trait-increasing allele, red = higher, white ≈ no association.",
+        "MAGMA Z score (white→green)" = "MAGMA's gene-based test is non-directional, so it has its own magnitude scale: white ≈ no association, green = stronger. The sign of MAGMA's Z is not a direction of effect.",
+        "Black circle" = "The association is FDR-significant in that panel and method.",
+        "Black square" = "FDR-significant AND supported by colocalisation.",
+        "Black dot" = "Gene highlighted by SuSiE fine-mapping or as the nearest gene to a lead variant.",
+        "CALDERA (purple)" = "Effector-gene prioritiser, not an association test (no Z-score): each gene is shaded by its maximum CALDERA causal probability; a black square behind it marks genes above the high-confidence threshold."
+      ), heading = "How to read this plot")
+    })
+    output$lpg_download <- downloadHandler(
+      filename = function() sprintf("locus_gene_summary_%s_%s.%s",
+                 lp_valid_locus() %||% "locus", input$lp_l %||% "L", input$lpg_dl_format %||% "png"),
+      content = function(file) {
+        p <- tryCatch(lp_grid_build(), error = function(e) NULL)
+        open_plot_device(file, fmt = input$lpg_dl_format %||% "png",
+                         w = input$lpg_dl_w %||% 11, h = input$lpg_dl_h %||% 5, units = "in", dpi = input$lpg_dl_dpi %||% 300)
+        if (!is.null(p)) print(p) else grid::grid.text("No data to plot.")
+        grDevices::dev.off()
+      })
+
+    output$lp_legends <- renderUI({
+      d <- lp_data(); if (is.null(d)) return(NULL)
+      # No per-SNP fine-mapping baseline for this locus. Two distinct reasons:
+      # (a) this lead has no SuSiE credible set (its fit returned none / errored),
+      #     even though the bundle carries fine-mapping for other loci; or
+      # (b) the bundle predates per-SNP fine-mapping entirely (old bundle).
+      # Distinguish via whether the bundle carries ANY locus_pip data, so we don't
+      # tell the user to "re-run" when a re-run wouldn't add a baseline here.
+      baseline_note <- NULL
+      if (!isTRUE(d$has_baseline)) {
+        su <- gd_snp_susie(gwas_data(), .pick_gwas("lead_gwas"))
+        bundle_has_pip <- !is.null(su) &&
+          ((!is.null(su$locus_pip_L1)  && nrow(su$locus_pip_L1)  > 0) ||
+           (!is.null(su$locus_pip_L10) && nrow(su$locus_pip_L10) > 0))
+        baseline_note <- div(class = "gd-legend", em(if (bundle_has_pip)
+          paste("No fine-mapping result for this lead: SuSiE did not return a credible set for this locus,",
+                "so the top panel shows the clumping LD-to-lead scatter rather than a per-SNP fine-mapping",
+                "baseline. A lead's causal variant can still be fine-mapped under an adjacent lead's credible set.")
+        else
+          "Full-locus baseline unavailable for this bundle - re-run with the current pipeline to add per-SNP fine-mapping data."))
+      }
+      tagList(
+        baseline_note,
+        gd_legend(list(
+          "Association (top panel)" = "Each SNP's -log10(P); colour = LD r² to the lead (blue low → red high); purple diamond = lead; red line p < 5e-8, blue dashed p < 1e-5; light-blue line (right axis) = recombination rate (cM/Mb). Shaded bands = credible-set spans.",
+          "Fine-mapping (middle panel)" = "Per-SNP posterior (PIP); points coloured by credible set; circle = non-coding, triangle = protein-altering variant. Per-set text gives SNP count, purity and coding share.",
+          "Genes (bottom panel)" = paste0(
+            "Gene bodies coloured by biotype (protein_coding dark; lncRNA / antisense blue / teal; ",
+            "pseudogene grey), with a strand-direction arrow. A gold box marks a high-confidence gene; ",
+            "the letter badges beneath it are C = CALDERA ≥ 0.5, M = coding variant (alpha ≥ 0.5), ",
+            "N = nearest gene, and E / S / P = colocalised (FDR-significant and colocalised) expression / ",
+            "splicing / protein.")
+        ), heading = "Reading the locus plot"))
+    })
+
+    output$lp_download <- downloadHandler(
+      filename = function() sprintf("locus_plot_%s_%s.%s",
+                 lp_valid_locus() %||% "locus", input$lp_l %||% "L", input$lp_dl_format %||% "png"),
+      content = function(file) {
+        p <- tryCatch(lp_build(), error = function(e) NULL)
+        open_plot_device(file, fmt = input$lp_dl_format %||% "png",
+                         w = input$lp_dl_w %||% 10, h = input$lp_dl_h %||% 8, units = "in", dpi = input$lp_dl_dpi %||% 300)
+        if (!is.null(p)) print(p) else grid::grid.text("No data to plot.")
+        grDevices::dev.off()
+      })
   })
 }
