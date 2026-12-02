@@ -29,6 +29,39 @@ set -uo pipefail
 # sbatch's stderr). Anything NOT matching is treated as a real rejection.
 transient_re='Socket timed out|Unable to contact slurm controller|Connection timed out|Connection refused|Resource temporarily unavailable|slurm_persist_conn|Transport endpoint is not connected|try again|timed out on send/recv'
 
+me="${USER:-$(whoami 2>/dev/null)}"
+
+# The job's --job-name uniquely identifies this rule+wildcards target (Snakemake's
+# cluster: line sets gd-{rule}-{wildcards}, which includes the GWAS and outdir).
+# A "Socket timed out on send/recv" means sbatch couldn't READ the controller's
+# reply - but the controller has usually already ACCEPTED the job. Blindly
+# retrying then creates DUPLICATE SLURM jobs for the same rule (all writing the
+# same outputs). So before any retry we look the job up by name; if it is already
+# queued, the submit landed and we reuse that id instead of resubmitting.
+job_name=""
+_want_name=0
+for a in "$@"; do
+  if [ "$_want_name" -eq 1 ]; then job_name="$a"; _want_name=0; continue; fi
+  case "$a" in
+    --job-name=*) job_name="${a#--job-name=}" ;;
+    --job-name)   _want_name=1 ;;
+  esac
+done
+
+# Print the id of an already-queued job with this exact name (lowest id if a prior
+# race left more than one), or nothing. Active states only: a job that already
+# finished isn't a duplicate risk, so re-submitting it is correct. squeue is wrapped
+# in `timeout` because the SAME controller overload that makes sbatch time out can
+# make squeue hang - a hung lookup must never block the submit wrapper (it just
+# means "can't confirm", and we fall through to the normal retry).
+already_queued() {
+  [ -n "$job_name" ] || return 0
+  timeout "${GENODISC_SQUEUE_TIMEOUT:-20}" \
+    squeue -h -u "$me" --name="$job_name" \
+           --states=PENDING,RUNNING,CONFIGURING,COMPLETING,RESIZING,SUSPENDED \
+           -o '%i' 2>/dev/null | grep -E '^[0-9]' | sort -n | head -1
+}
+
 max_attempts="${GENODISC_SBATCH_RETRIES:-15}"
 attempt=1
 while :; do
@@ -43,6 +76,19 @@ while :; do
   fi
 
   if printf '%s' "$err" | grep -qiE "$transient_re"; then
+    # The controller may have ACCEPTED the job before the reply timed out. Poll a
+    # few times (squeue can lag a second or two after acceptance) before deciding
+    # it didn't land - if it's there, reuse the id rather than submit a duplicate.
+    for _probe in 1 2 3; do
+      sleep 2
+      landed=$(already_queued)
+      if [ -n "$landed" ]; then
+        echo "sbatch-submit: submit reply timed out, but job '${job_name}' is already queued as ${landed}; reusing it (avoids a duplicate)" >&2
+        printf '%s\n' "$landed"
+        exit 0
+      fi
+    done
+
     if [ "$attempt" -ge "$max_attempts" ]; then
       echo "sbatch-submit: controller still unreachable after ${attempt} attempts; giving up: ${err}" >&2
       exit 1
