@@ -1428,3 +1428,67 @@
   panel_version: 1
   date_added: '2026-12-02'
   ld_density: hm3
+- id: CMC.BRAIN.HERV.AFR
+  display_name: Brain - DLPFC HERVs (Duarte, AFR)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: HERV
+  tissue: Brain - dorsolateral prefrontal cortex
+  ancestry: AFR
+  training_population: admixed African American
+  sample_size: 229
+  platform: null
+  genome_build: GRCh37
+  id_type: HERV_family_cytoband
+  ld_density: dense
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: false
+  split:
+    from: duarte_afr_fusion
+    filter:
+      feature_type: HERV
+  ingest:
+    adapter: fusion
+    config_flag: twas_panel_herv_afr
+  source:
+    url: https://ndownloader.figshare.com/files/44227589
+    doi: 10.18742/22179655
+    md5: bcf796757107eb0c04e4c5c62c5f1840
+    archive_member: FUSION_weights_AFR_all_1.tar.gz
+  citation: Duarte RRR, Pain O, et al. (2024) Nat Commun. doi:10.1038/s41467-024-48153-z
+  licence: CC BY 4.0
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: CMC.BRAIN.RNASEQ.AFR
+  display_name: Brain - DLPFC (CMC, AFR)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - dorsolateral prefrontal cortex
+  ancestry: AFR
+  training_population: admixed African American
+  sample_size: 229
+  platform: null
+  genome_build: GRCh37
+  id_type: hgnc_symbol
+  ld_density: dense
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  split:
+    from: duarte_afr_fusion
+    filter:
+      feature_type: gene
+  ingest:
+    adapter: fusion
+    config_flag: twas_panel_gene_afr
+  source:
+    url: https://ndownloader.figshare.com/files/44227589
+    doi: 10.18742/22179655
+    md5: bcf796757107eb0c04e4c5c62c5f1840
+    archive_member: FUSION_weights_AFR_all_1.tar.gz
+  citation: Duarte RRR, Pain O, et al. (2024) Nat Commun. doi:10.1038/s41467-024-48153-z
+  licence: CC BY 4.0
+  panel_version: 1
+  date_added: '2026-12-02'

@@ -173,6 +173,13 @@ twas_panel_fetal_brain: F
 # downstream (TWAS-GSEA/DrugTargetor) with its own separate FDR.
 twas_panel_herv: F
 
+# TWAS using the AFR rTWAS FUSION panels (Duarte, Pain et al. 2024, figshare
+# 22179655; adult DLPFC/CMC, admixed African American N=229). Ingested by the
+# panel framework from panels/registry.yaml (ids CMC.BRAIN.HERV.AFR /
+# CMC.BRAIN.RNASEQ.AFR). Non-EUR: high confidence only for an AFR GWAS.
+twas_panel_herv_afr: F
+twas_panel_gene_afr: F
+
 # Specify external TWAS panels in FUSION format
 external_weights: F
 external_weights_pos_path: []

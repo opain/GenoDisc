@@ -51,6 +51,24 @@ if(external_weights_flag == "T"){
   weights<-c(weights, external_weights)
 }
 
+# Framework-ingested TWAS panels (registry `ingest` block), selected by their
+# declared config_flag. Registry-driven so a new FUSION panel needs no edit here.
+# panel_registry.R is auto-sourced by source_all() above. .feat_map (id ->
+# feature_type) also drives the HERV id handling below.
+panel_reg <- tryCatch(load_panel_registry(file.path(opt$pipeline_dir, 'panels', 'registry.yaml')),
+                      error = function(e) NULL)
+.feat_map <- if(!is.null(panel_reg)) registry_scalar_map(panel_reg, 'feature_type') else character(0)
+if(!is.null(panel_reg)){
+  for(e in panel_reg){
+    ing <- e$ingest
+    if(!is.null(ing) && ('TWAS' %in% unlist(e$analysis))){
+      fl <- read_param(config = opt$config_file, param = ing$config_flag, return_obj = F)
+      if(!is.na(fl) && fl == "T") weights <- c(weights, e$id)
+    }
+  }
+}
+weights <- unique(weights)
+
 # Write out this list of SNP-weights as this might be useful elsewhere.
 # Use writeLines so each panel is on its own line; downstream readers
 # (e.g., read_twas_gsea_* in package_results_functions.R) parse this file with
@@ -84,7 +102,10 @@ for(weight_i in weights){
   # have no gene symbol (biomaRt merge is NA), so keep their original FUSION id
   # (e.g. ERVLE_1p36.32a) rather than NA - this keeps them displayable and avoids
   # NA-id collisions. Gene panels are unchanged (ID = gene symbol as before).
-  if(weight_i == 'CMC.BRAIN.HERV'){
+  # Whether a panel is HERV comes from the registry feature_type (so any HERV
+  # panel - e.g. CMC.BRAIN.HERV or CMC.BRAIN.HERV.AFR - is handled, not just one
+  # hard-coded id). Panels absent from the registry default to gene handling.
+  if(identical(unname(.feat_map[weight_i]), 'HERV')){
     twas$ID<-twas$ensembl_gene_id
   } else {
     twas$ID<-twas$external_gene_name

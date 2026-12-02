@@ -395,13 +395,34 @@ read_fusion_exp<-function(config, gwas){
   outdir <- read_param(config = config, param = 'outdir', return_obj = F)
   resdir <- read_param(config = config, param = 'resdir', return_obj = F)
 
+  # Framework-ingested TWAS panels (registry `ingest` block) selected by their
+  # config_flag, plus the registry feature_type map (for HERV id handling). Keeps
+  # this function registry-driven so a new FUSION panel needs no edit here.
+  .reg <- tryCatch(load_panel_registry(
+            file.path(getOption('pipeline_dir'), 'panels', 'registry.yaml')),
+            error = function(e) NULL)
+  .adapter_twas <- character(0)
+  .herv_panels  <- 'CMC.BRAIN.HERV'   # always HERV; registry adds any others
+  if(!is.null(.reg)){
+    fm <- registry_scalar_map(.reg, 'feature_type')
+    .herv_panels <- names(fm)[fm == 'HERV']
+    for(e in .reg){
+      ing <- e$ingest
+      if(!is.null(ing) && ('TWAS' %in% unlist(e$analysis))){
+        fl <- read_param(config = config, param = ing$config_flag, return_obj = F)
+        if(!is.na(fl) && fl == "T") .adapter_twas <- c(.adapter_twas, e$id)
+      }
+    }
+  }
+
   # Check whether TWAS was performed
   twas_panel_psychencode_logical<-read_param(config = config, param = 'twas_panel_psychencode', return_obj = F) == "T"
   twas_panel_fusion_logical<-read_param(config = config, param = 'twas_panel_fusion', return_obj = F) == "T"
   twas_panel_fetal_brain_logical<-read_param(config = config, param = 'twas_panel_fetal_brain', return_obj = F) == "T"
   twas_panel_herv_logical<-read_param(config = config, param = 'twas_panel_herv', return_obj = F) == "T"
   twas_logical<-any(twas_panel_psychencode_logical, twas_panel_fusion_logical,
-                    twas_panel_fetal_brain_logical, twas_panel_herv_logical)
+                    twas_panel_fetal_brain_logical, twas_panel_herv_logical,
+                    length(.adapter_twas) > 0)
 
   dat<-NULL
 
@@ -424,6 +445,8 @@ read_fusion_exp<-function(config, gwas){
     if(twas_panel_herv_logical){
         twas_weights<-c(twas_weights, 'CMC.BRAIN.HERV')
     }
+    # Framework-ingested TWAS panels selected via the registry (computed above).
+    twas_weights<-unique(c(twas_weights, .adapter_twas))
 
     external_weights_flag <- read_param(config = config, param = 'external_weights', return_obj = F)
     if(external_weights_flag == "T"){
@@ -462,8 +485,10 @@ read_fusion_exp<-function(config, gwas){
     # still the raw id here (tidied below).
     dat$res$TWAS.P.FDR<-p.adjust(dat$res$TWAS.P, method='fdr')
     # HERV features have no gene symbol; surface the HERV id as the Gene Symbol
-    # so the viewer (which labels TWAS points by symbol) shows it.
-    is_herv_feat<-dat$res$PANEL == 'CMC.BRAIN.HERV'
+    # so the viewer (which labels TWAS points by symbol) shows it. Which panels
+    # are HERV comes from the registry feature_type (.herv_panels), so any HERV
+    # panel is handled, not just one hard-coded id.
+    is_herv_feat<-dat$res$PANEL %in% .herv_panels
     dat$res$external_gene_name[is_herv_feat]<-dat$res$ensembl_gene_id[is_herv_feat]
     dat$res<-dat$res[,c('CHR','P0','P1','ensembl_gene_id','external_gene_name','PANEL','TWAS.Z','TWAS.P','TWAS.P.FDR','COLOC.PP3','COLOC.PP4'), with=T]
     names(dat$res)[names(dat$res) == 'ensembl_gene_id']<-'Ensembl ID'
