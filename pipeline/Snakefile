@@ -16,6 +16,7 @@ wildcard_constraints:
     method="[^-]+"
 
 include: "rules/dependencies.smk"
+include: "rules/panel_ingest.smk"
 include: "rules/sumstat_qc.smk"
 include: "rules/finemapping.smk"
 include: "rules/sbayesrc.smk"

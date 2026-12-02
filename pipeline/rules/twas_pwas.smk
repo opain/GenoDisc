@@ -15,7 +15,7 @@
 # k1642468_20260729_134415 (the old 1KG-panel limits OOM-killed FUSION on the dense
 # panel). Scales with `attempt` so a job that still OOMs is retried with more memory.
 def get_run_twas_mem_mb(wildcards, attempt):
-    if wildcards.weights in ("psychencode", "CMC.BRAIN.HERV"):
+    if wildcards.weights in REGISTRY_DENSE:
         base = {
             "1":  30000, "2":  32000, "3":  26000, "4":  26000, "5":  24000,
             "6":  24000, "7":  24000, "8":  22000, "9":  16000, "10": 20000,
@@ -46,7 +46,8 @@ def _twas_ref_prefix(w):
     # HapMap3-restricted), so they need the dense '.fusion.' reference or ~80% of
     # their weight SNPs would be dropped (verified: hm3 retains ~0.2). Every other
     # panel (incl. the fetal-brain gene panel, which is HapMap3-based) uses '.hm3.'.
-    dense = w.weights in ("psychencode", "CMC.BRAIN.HERV")
+    # The dense set comes from the panel registry (ld_density: dense).
+    dense = w.weights in REGISTRY_DENSE
     return base + (".fusion.chr" if dense else ".hm3.chr")
 
 rule run_twas:

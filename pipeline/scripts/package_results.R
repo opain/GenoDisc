@@ -89,6 +89,44 @@ harvest_gene_positions <- function(mol_assoc) {
   merge(chr, agg, by = "ID")
 }
 
+# --- Panel ancestry (single source of truth: panels/registry.yaml) -----------
+# Map a packaged result PANEL label -> training ancestry. The registry is keyed
+# by id; the packaged tables carry the display label (and the two GTEx panels with
+# no tidy label carry the raw id), so key the map on BOTH id and display_name.
+# panel_registry.R / ancestry_match.R are auto-sourced by source_all() above.
+panel_registry <- tryCatch(
+  load_panel_registry(file.path(opt$pipeline_dir, 'panels', 'registry.yaml')),
+  error = function(e) { message("WARNING: panel registry unreadable: ",
+                                conditionMessage(e)); NULL })
+.panel_ancestry_map <- character(0)
+if (!is.null(panel_registry)) {
+  ids  <- vapply(panel_registry, function(e) as.character(e$id),            character(1))
+  dns  <- vapply(panel_registry, function(e) as.character(e$display_name),  character(1))
+  ancs <- vapply(panel_registry, function(e) as.character(e$ancestry),      character(1))
+  .panel_ancestry_map <- c(stats::setNames(ancs, ids), stats::setNames(ancs, dns))
+  .panel_ancestry_map <- .panel_ancestry_map[!duplicated(names(.panel_ancestry_map))]
+}
+
+# Add panel_ancestry + ancestry_match columns to a molecular-method result table
+# and suppress the named cross-ancestry-invalid columns (FUSION COLOC / SMR HEIDI)
+# ONLY on rows whose panel is ancestry-mismatched to this GWAS. A panel absent from
+# the registry (e.g. an external user panel) is assumed EUR - this reproduces the
+# previous blanket "non-EUR GWAS => suppress everything" behaviour exactly for all
+# existing (EUR-panel) runs, while making matched non-EUR panels first-class.
+.tag_panel_ancestry <- function(df, gwas_pop, suppress_cols) {
+  if (is.null(df) || !("PANEL" %in% names(df))) return(df)
+  pa <- unname(.panel_ancestry_map[as.character(df$PANEL)])
+  pa[is.na(pa)] <- "EUR"                       # unknown panel => assumed EUR
+  am <- ancestry_match_vec(gwas_pop, pa)
+  df$panel_ancestry <- pa
+  df$ancestry_match <- am
+  mism <- !is.na(am) & am == "mismatch"
+  if (any(mism)) for (cc in intersect(suppress_cols, names(df))) {
+    v <- df[[cc]]; v[mism] <- NA; df[[cc]] <- v
+  }
+  df
+}
+
 output<-list()
 for(gwas_i in gwas_list$name){
 
@@ -297,22 +335,18 @@ for(gwas_i in gwas_list$name){
 
   mol_assoc$pops<-read_pops(config=opt$config, gwas=gwas_i)
 
-  # For a non-EUR GWAS the TWAS/PWAS/SMR weights are EUR-trained, so the
-  # colocalisation (FUSION COLOC) and heterogeneity (SMR HEIDI) statistics are
-  # not valid - NA them out so the viewer/report doesn't present them. The
-  # TWAS/SMR Z and P (the user-accepted cross-ancestry approximation) are kept.
-  if(is_cross_ancestry){
-    .na_cols <- function(df, cols){
-      if(is.null(df)) return(df)
-      for(cc in intersect(cols, names(df))) df[[cc]] <- NA
-      df
-    }
-    coloc_cols <- c('COLOC.PP3','COLOC.PP4','COLOC_logical')
-    mol_assoc$exp$fusion$res         <- .na_cols(mol_assoc$exp$fusion$res, coloc_cols)
-    mol_assoc$protein$fusion$results <- .na_cols(mol_assoc$protein$fusion$results, coloc_cols)
-    mol_assoc$exp$smr$results        <- .na_cols(mol_assoc$exp$smr$results, 'p_HEIDI')
-    mol_assoc$protein$smr$results    <- .na_cols(mol_assoc$protein$smr$results, 'p_HEIDI')
-  }
+  # Tag every molecular-method result row with its panel's training ancestry
+  # (panel_ancestry) and whether that matches this GWAS's population
+  # (ancestry_match), and suppress the cross-ancestry-invalid statistics (FUSION
+  # COLOC / SMR HEIDI) only on MISMATCHED rows. See .tag_panel_ancestry above.
+  # For an all-EUR-panel run this reproduces the former blanket behaviour (EUR
+  # GWAS: nothing suppressed; non-EUR GWAS: everything suppressed); a panel whose
+  # ancestry matches the GWAS now keeps valid COLOC/HEIDI and can be high confidence.
+  # gwas_qc$cross_ancestry_weights (above) is kept unchanged for the current viewer.
+  mol_assoc$exp$fusion$res         <- .tag_panel_ancestry(mol_assoc$exp$fusion$res,         gwas_pop_i, c('COLOC.PP3','COLOC.PP4','COLOC_logical'))
+  mol_assoc$protein$fusion$results <- .tag_panel_ancestry(mol_assoc$protein$fusion$results, gwas_pop_i, c('COLOC.PP3','COLOC.PP4','COLOC_logical'))
+  mol_assoc$exp$smr$results        <- .tag_panel_ancestry(mol_assoc$exp$smr$results,        gwas_pop_i, 'p_HEIDI')
+  mol_assoc$protein$smr$results    <- .tag_panel_ancestry(mol_assoc$protein$smr$results,    gwas_pop_i, 'p_HEIDI')
 
   ######
   # Nearest
@@ -594,6 +628,12 @@ gwas_meta <- lapply(seq_len(nrow(gwas_list)), function(i) {
 # schema_version 2 adds pipeline_tag/pipeline_commit/conda_envs/resources. The
 # additions are purely additive (older readers ignore unknown keys) and nothing
 # validates schema_version today, so this doesn't break existing bundles.
+# Panel catalog exported from panels/registry.yaml so Django + Shiny read the same
+# metadata (ancestry, display name, N, ...) the pipeline ran with. Additive key -
+# older readers ignore it; a bundle built before the registry simply omits it.
+panels_manifest <- if (!is.null(panel_registry))
+  registry_manifest_entries(panel_registry) else NULL
+
 manifest <- list(
   schema_version   = 2L,
   pipeline_version = pipeline_version,
@@ -605,7 +645,8 @@ manifest <- list(
   config_file      = opt$config,
   gwas             = gwas_meta,
   block_ids        = .gd_block_ids,
-  blocks           = blocks_meta
+  blocks           = blocks_meta,
+  panels           = panels_manifest
 )
 
 ################

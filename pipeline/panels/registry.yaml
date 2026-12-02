@@ -1,0 +1,1430 @@
+# GenoDisc molecular-QTL panel registry — single source of truth.
+# One entry per panel. Schema + controlled vocab + strict validation:
+# pipeline/scripts/panel_registry.py (run at Snakemake parse time).
+# See CONTRIBUTING.md 'Adding a QTL panel'. Hand-maintained.
+- id: Adipose_Subcutaneous
+  display_name: Adipose - Subcutaneous (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Adipose - Subcutaneous
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 479
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Adipose_Subcutaneous.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Adipose_Visceral_Omentum
+  display_name: Adipose - Visceral omentum (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Adipose - Visceral (Omentum)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 393
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Adipose_Visceral_Omentum.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Adrenal_Gland
+  display_name: Adrenal gland (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Adrenal Gland
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 194
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Adrenal_Gland.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Artery_Aorta
+  display_name: Artery - Aorta (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Artery - Aorta
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 329
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Artery_Aorta.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Artery_Coronary
+  display_name: Artery - Coronary (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Artery - Coronary
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 175
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Artery_Coronary.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Artery_Tibial
+  display_name: Artery - Tibial (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Artery - Tibial
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 476
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Artery_Tibial.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Amygdala
+  display_name: Brain - Amygdala (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Amygdala
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 119
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Amygdala.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Anterior_cingulate_cortex_BA24
+  display_name: Brain - Anterior cingulate cortex BA24 (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Anterior cingulate cortex (BA24)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 135
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Anterior_cingulate_cortex_BA24.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Caudate_basal_ganglia
+  display_name: Brain - Caudate basal ganglia (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Caudate (basal ganglia)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 172
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Caudate_basal_ganglia.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Cerebellar_Hemisphere
+  display_name: Brain - Cerebellar hemisphere (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Cerebellar Hemisphere
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 157
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Cerebellar_Hemisphere.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Cerebellum
+  display_name: Brain - Cerebellum (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Cerebellum
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 188
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Cerebellum.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Cortex
+  display_name: Brain - Cortex (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Cortex
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 183
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Cortex.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Frontal_Cortex_BA9
+  display_name: Brain - Frontal cortex BA9 (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Frontal Cortex (BA9)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 157
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Frontal_Cortex_BA9.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Hippocampus
+  display_name: Brain - Hippocampus (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Hippocampus
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 150
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Hippocampus.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Hypothalamus
+  display_name: Brain - Hypothalamus (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Hypothalamus
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 156
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Hypothalamus.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Nucleus_accumbens_basal_ganglia
+  display_name: Brain - Nucleus accumbens basal ganglia (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Nucleus accumbens (basal ganglia)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 181
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Nucleus_accumbens_basal_ganglia.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Putamen_basal_ganglia
+  display_name: Brain - Putamen basal ganglia (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Putamen (basal ganglia)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 153
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Putamen_basal_ganglia.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Spinal_cord_cervical_c-1
+  display_name: Brain - Spinal cord cervical c-1 (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Spinal cord (cervical c-1)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 115
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Spinal_cord_cervical_c-1.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Brain_Substantia_nigra
+  display_name: Brain - Substantia nigra (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - Substantia nigra
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 100
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Substantia_nigra.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Breast_Mammary_Tissue
+  display_name: Breast - Mammary tissue (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Breast - Mammary Tissue
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 329
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Breast_Mammary_Tissue.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Cells_Cultured_fibroblasts
+  display_name: Skin - Transformed fibroblasts (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Skin - Transformed fibroblasts
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 403
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Cells_Cultured_fibroblasts.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Cells_EBV-transformed_lymphocytes
+  display_name: Cells - EBV-transformed lymphocytes (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Blood - EBV-transformed lymphocytes
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 113
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Cells_EBV-transformed_lymphocytes.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Colon_Sigmoid
+  display_name: Colon - Sigmoid (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Colon - Sigmoid
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 266
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Colon_Sigmoid.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Colon_Transverse
+  display_name: Colon - Transverse (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Colon - Transverse
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 294
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Colon_Transverse.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Esophagus_Gastroesophageal_Junction
+  display_name: Esophagus - Gastroesophageal junction (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Esophagus - Gastroesophageal Junction
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 275
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Esophagus_Gastroesophageal_Junction.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Esophagus_Mucosa
+  display_name: Esophagus - Mucosa (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Esophagus - Mucosa
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 411
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Esophagus_Mucosa.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Esophagus_Muscularis
+  display_name: Esophagus - Muscularis (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Esophagus - Muscularis
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 385
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Esophagus_Muscularis.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Heart_Atrial_Appendage
+  display_name: Heart - Atrial appendage (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Heart - Atrial Appendage
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 316
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Heart_Atrial_Appendage.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Heart_Left_Ventricle
+  display_name: Heart - Left ventricle (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Heart - Left Ventricle
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 327
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Heart_Left_Ventricle.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Kidney_Cortex
+  display_name: Kidney - Cortex (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Kidney - Cortex
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 65
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Kidney_Cortex.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Liver
+  display_name: Liver (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Liver
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 178
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Liver.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Lung
+  display_name: Lung (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Lung
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 436
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Lung.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Minor_Salivary_Gland
+  display_name: Minor salivary gland (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Minor Salivary Gland
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 114
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Minor_Salivary_Gland.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Muscle_Skeletal
+  display_name: Muscle - Skeletal (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Muscle - Skeletal
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 588
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Muscle_Skeletal.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Nerve_Tibial
+  display_name: Nerve - Tibial (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Nerve - Tibial
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 438
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Nerve_Tibial.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Ovary
+  display_name: Ovary (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Ovary
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 138
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Ovary.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Pancreas
+  display_name: Pancreas (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Pancreas
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 243
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Pancreas.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Pituitary
+  display_name: Pituitary (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Pituitary
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 219
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Pituitary.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Prostate
+  display_name: Prostate (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Prostate
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 181
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Prostate.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Skin_Not_Sun_Exposed_Suprapubic
+  display_name: Skin - Not sun exposed suprapubic (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Skin - Not Sun Exposed (Suprapubic)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 430
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Skin_Not_Sun_Exposed_Suprapubic.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Skin_Sun_Exposed_Lower_leg
+  display_name: Skin - Sun exposed lower leg (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Skin - Sun Exposed (Lower leg)
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 508
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Skin_Sun_Exposed_Lower_leg.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Small_Intestine_Terminal_Ileum
+  display_name: Small intestine - Terminal ileum (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Small Intestine - Terminal Ileum
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 141
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Small_Intestine_Terminal_Ileum.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Spleen
+  display_name: Spleen (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Spleen
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 179
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Spleen.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Stomach
+  display_name: Stomach (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Stomach
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 260
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Stomach.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Testis
+  display_name: Testis (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Testis
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 272
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Testis.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Thyroid
+  display_name: Thyroid (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Thyroid
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 482
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Thyroid.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Uterus
+  display_name: Uterus (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Uterus
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 107
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Uterus.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Vagina
+  display_name: Vagina (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Vagina
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 120
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Vagina.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: Whole_Blood
+  display_name: Blood (GTEx)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Whole Blood
+  ancestry: EUR
+  training_population: European (GTEx v8 EUR subset)
+  sample_size: 558
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Whole_Blood.tar.gz
+  citation: GTEx Consortium (2020) Science 369:1318-1330. doi:10.1126/science.aaz1776
+  licence: GTEx (open-access; dbGaP for protected)
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: CMC.BRAIN.RNASEQ
+  display_name: Brain - DLPFC (CMC)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - dorsolateral prefrontal cortex
+  ancestry: EUR
+  training_population: European
+  sample_size: 452
+  platform: null
+  genome_build: GRCh37
+  id_type: hgnc_symbol
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://data.broadinstitute.org/alkesgroup/FUSION/WGT/CMC.BRAIN.RNASEQ.tar.bz2
+  citation: Fromer et al. (2016) Nat Neurosci 19:1442-1453. doi:10.1038/nn.4399
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: CMC.BRAIN.RNASEQ_SPLICING
+  display_name: Brain - DLPFC - Splice (CMC)
+  analysis:
+  - TWAS
+  qtl_type: sQTL
+  feature_type: splice
+  tissue: Brain - dorsolateral prefrontal cortex (splicing)
+  ancestry: EUR
+  training_population: European
+  sample_size: 452
+  platform: null
+  genome_build: GRCh37
+  id_type: hgnc_symbol
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: false
+  source:
+    url: https://data.broadinstitute.org/alkesgroup/FUSION/WGT/CMC.BRAIN.RNASEQ_SPLICING.tar.bz2
+  citation: Fromer et al. (2016) Nat Neurosci 19:1442-1453. doi:10.1038/nn.4399
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: METSIM.ADIPOSE.RNASEQ
+  display_name: Adipose (METSIM)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Adipose (subcutaneous)
+  ancestry: EUR
+  training_population: European
+  sample_size: 563
+  platform: null
+  genome_build: GRCh37
+  id_type: hgnc_symbol
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://data.broadinstitute.org/alkesgroup/FUSION/WGT/METSIM.ADIPOSE.RNASEQ.tar.bz2
+  citation: Laakso et al. (2017) J Lipid Res 58:481-493. doi:10.1194/jlr.O072629
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: NTR.BLOOD.RNAARR
+  display_name: Blood (NTR)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Peripheral blood
+  ancestry: EUR
+  training_population: European
+  sample_size: 1247
+  platform: null
+  genome_build: GRCh37
+  id_type: hgnc_symbol
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://data.broadinstitute.org/alkesgroup/FUSION/WGT/NTR.BLOOD.RNAARR.tar.bz2
+  citation: Wright et al. (2014) Nat Genet 46:430-437. doi:10.1038/ng.2951
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: YFS.BLOOD.RNAARR
+  display_name: Blood (YFS)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Whole blood
+  ancestry: EUR
+  training_population: European
+  sample_size: 1264
+  platform: null
+  genome_build: GRCh37
+  id_type: hgnc_symbol
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://data.broadinstitute.org/alkesgroup/FUSION/WGT/YFS.BLOOD.RNAARR.tar.bz2
+  citation: Nuotio et al. (2020) Sci Data 7:109. doi:10.1038/s41597-020-0448-0
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: psychencode
+  display_name: Brain - DLPFC (PsychENCODE)
+  analysis:
+  - TWAS
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - dorsolateral prefrontal cortex
+  ancestry: EUR
+  training_population: European
+  sample_size: 1387
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: dense
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: http://resource.psychencode.org/Datasets/Derived/PEC_TWAS_weights.tar.gz
+  citation: Gandal et al. (2018) Science 362:eaat8127. doi:10.1126/science.aat8127
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+  notes: 'One PsychENCODE DLPFC source offered two ways: TWAS via FUSION PEC_TWAS_weights; SMR via the
+    Gandal cis-eQTL besd (cnsgenomics.com/data/SMR/PsychENCODE_cis_eqtl_HCP100_summary). N is the ~1387
+    cis-eQTL cohort.'
+- id: FETAL.BRAIN.RNASEQ
+  display_name: Brain - Fetal (Bray & Pain)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - fetal (12-19 PCW)
+  ancestry: EUR
+  training_population: European
+  sample_size: 120
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  ld_density: hm3
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: true
+  source:
+    url: https://ndownloader.figshare.com/files/22178265
+    doi: 10.6084/m9.figshare.11637036
+    md5: e16e9de8f10be07eadd5c3f20479868a
+  citation: O'Brien et al. (2018) Genome Biol 19:194. doi:10.1186/s13059-018-1567-1; Bray & Pain 2020
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: CMC.BRAIN.HERV
+  display_name: Brain - DLPFC HERVs (Duarte)
+  analysis:
+  - TWAS
+  qtl_type: eQTL
+  feature_type: HERV
+  tissue: Brain - dorsolateral prefrontal cortex
+  ancestry: EUR
+  training_population: European
+  sample_size: 563
+  platform: null
+  genome_build: GRCh37
+  id_type: HERV_family_cytoband
+  ld_density: dense
+  fdr_group: fusion_exp_pooled
+  gene_based_downstream: false
+  source:
+    url: https://ndownloader.figshare.com/files/44227592
+    doi: 10.18742/22179655
+    md5: e5d1c3135a8a56d9ceb3a1ad2558810c
+    archive_member: FUSION_weights_EUR_all_1.tar.gz
+  citation: Duarte RRR, Pain O, et al. (2024) Nat Commun. doi:10.1038/s41467-024-48153-z
+  licence: CC BY 4.0
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: eqtlgen
+  display_name: Blood (eQTLGen)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Whole blood
+  ancestry: EUR
+  training_population: European
+  sample_size: 31684
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  source:
+    url: https://www.eqtlgen.org/
+  citation: Vosa et al. (2021) Nat Genet 53:1300-1310. doi:10.1038/s41588-021-00913-z
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: metabrain_basalganglia
+  display_name: Brain - Basalganglia (MetaBrain)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - basal ganglia
+  ancestry: EUR
+  training_population: European
+  sample_size: 208
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  source:
+    url: https://www.metabrain.nl/
+  citation: de Klein et al. (2023) Nat Genet 55:377-388. doi:10.1038/s41588-023-01300-6
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: metabrain_cerebellum
+  display_name: Brain - Cerebellum (MetaBrain)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - cerebellum
+  ancestry: EUR
+  training_population: European
+  sample_size: 492
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  source:
+    url: https://www.metabrain.nl/
+  citation: de Klein et al. (2023) Nat Genet 55:377-388. doi:10.1038/s41588-023-01300-6
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: metabrain_cortex
+  display_name: Brain - Cortex (MetaBrain)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - cortex
+  ancestry: EUR
+  training_population: European
+  sample_size: 2683
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  source:
+    url: https://www.metabrain.nl/
+  citation: de Klein et al. (2023) Nat Genet 55:377-388. doi:10.1038/s41588-023-01300-6
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: metabrain_hippocampus
+  display_name: Brain - Hippocampus (MetaBrain)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - hippocampus
+  ancestry: EUR
+  training_population: European
+  sample_size: 168
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  source:
+    url: https://www.metabrain.nl/
+  citation: de Klein et al. (2023) Nat Genet 55:377-388. doi:10.1038/s41588-023-01300-6
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: metabrain_spinalcord
+  display_name: Brain - Spinalcord (MetaBrain)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - spinal cord
+  ancestry: EUR
+  training_population: European
+  sample_size: 108
+  platform: null
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  source:
+    url: https://www.metabrain.nl/
+  citation: de Klein et al. (2023) Nat Genet 55:377-388. doi:10.1038/s41588-023-01300-6
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+- id: rosmap
+  display_name: Brain - DLPFC (ROSMAP)
+  analysis:
+  - PWAS
+  - SMR
+  qtl_type: pQTL
+  feature_type: protein
+  tissue: Brain - dorsolateral prefrontal cortex
+  ancestry: EUR
+  training_population: European
+  sample_size: 376
+  platform: TMT mass spectrometry
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_protein
+  source:
+    url: https://www.synapse.org/#!Synapse:syn23627957
+  citation: Wingo et al. (2021) Nat Genet 53:143-146. doi:10.1038/s41588-020-00773-z
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+  ld_density: hm3
+- id: banner
+  display_name: Brain - DLPFC (Banner)
+  analysis:
+  - PWAS
+  qtl_type: pQTL
+  feature_type: protein
+  tissue: Brain - dorsolateral prefrontal cortex
+  ancestry: EUR
+  training_population: European
+  sample_size: 152
+  platform: TMT mass spectrometry
+  genome_build: GRCh37
+  id_type: ensembl_gene
+  fdr_group: smr_protein
+  source:
+    url: https://www.synapse.org/#!Synapse:syn23627957
+  citation: Wingo et al. (2021) Nat Genet 53:143-146. doi:10.1038/s41588-020-00773-z
+  licence: see source
+  panel_version: 1
+  date_added: '2026-12-02'
+  ld_density: hm3

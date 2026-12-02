@@ -23,6 +23,34 @@ if not conda_env_name == 'genodisc':
   sys.exit(1)
 
 ######
+# Panel registry (single source of truth for TWAS/PWAS/SMR panels)
+######
+
+# Load + strictly validate the molecular-QTL panel registry at parse time. Any
+# schema error (unknown field / missing required / invalid vocabulary) aborts the
+# run here. The registry drives the panel classifications used below - which panels
+# use the dense LD reference, and which TWAS panels feed the gene-based downstream
+# - so nothing panel-specific is hard-coded. These module-level names are visible
+# to the later-included rule files (e.g. twas_pwas.smk). See
+# scripts/panel_registry.py and panels/registry.yaml.
+sys.path.insert(0, os.path.join(workflow.basedir, 'scripts'))
+import panel_registry as _panel_registry
+PANEL_REGISTRY = _panel_registry.load_registry(
+    os.path.join(workflow.basedir, 'panels', 'registry.yaml'))
+# TWAS/PWAS panels trained on a full (non-HapMap3) reference -> dense '.fusion.' LD.
+REGISTRY_DENSE = set(_panel_registry.dense_fusion_ids(PANEL_REGISTRY))
+# TWAS panels whose features are NOT genes (splice/HERV/...): excluded from the
+# gene-symbol downstream (TWAS-GSEA/DrugTargetor/CMAP) and the pooled gene FDR.
+REGISTRY_NON_GENE_TWAS = set(
+    e['id'] for e in _panel_registry.panels_for_analysis(PANEL_REGISTRY, 'TWAS')
+    if not e.get('gene_based_downstream', True))
+# FUSION panels ingested by the framework (registry `ingest` block) rather than a
+# bespoke legacy rule. Empty until a panel declares one; see rules/panel_ingest.smk.
+REGISTRY_FUSION_ADAPTER_IDS = set(
+    e['id'] for e in _panel_registry.adapter_panels(PANEL_REGISTRY)
+    if e['ingest']['adapter'] == 'fusion')
+
+######
 # Check config file
 ######
 
@@ -1226,20 +1254,24 @@ if config["twas_panel_fetal_brain"] == "T":
 if config["twas_panel_herv"] == "T":
   weights.append("CMC.BRAIN.HERV")
 
+# Framework-ingested TWAS panels (registry `ingest` block): appended when their
+# declared config_flag is set. Nothing panel-specific is hard-coded here.
+for _e in _panel_registry.panels_for_analysis(PANEL_REGISTRY, 'TWAS'):
+  _ing = _e.get('ingest')
+  if _ing and config.get(_ing['config_flag']) == "T":
+    weights.append(_e['id'])
+
 if config["external_weights"] == "T":
   weights=weights + external_weights_id_list
 
-import copy
 # weights_nosplice = the gene-level panels eligible for gene-based downstream
-# (combine per-panel outputs, TWAS-GSEA, DrugTargetor). Exclude the CMC splicing
-# panel (no gene-level interpretation) and the HERV panel (features are HERVs,
-# not genes - decision D3); both still run TWAS and are packaged, but never feed
-# the gene-set/drug steps or the gene FDR pool.
-weights_nosplice=copy.copy(weights)
-if "CMC.BRAIN.RNASEQ_SPLICING" in weights_nosplice:
-    weights_nosplice.remove("CMC.BRAIN.RNASEQ_SPLICING")
-if "CMC.BRAIN.HERV" in weights_nosplice:
-    weights_nosplice.remove("CMC.BRAIN.HERV")
+# (combine per-panel outputs, TWAS-GSEA, DrugTargetor). Exclude every TWAS panel
+# the registry marks gene_based_downstream: false - currently the CMC splicing
+# panel (no gene-level interpretation) and the HERV panel (features are HERVs, not
+# genes); both still run TWAS and are packaged, but never feed the gene-set/drug
+# steps or the pooled gene FDR. External panels (not in the registry) are treated
+# as gene-level and kept.
+weights_nosplice=[w for w in weights if w not in REGISTRY_NON_GENE_TWAS]
 
 def feature_pred_input(wildcards):
     inputs = [
@@ -1259,6 +1291,9 @@ def feature_pred_input(wildcards):
         inputs.append(f"{resdir}/data/fusion_snp_weights/FETAL.BRAIN.RNASEQ/FETAL.BRAIN.RNASEQ.pos")
     elif w == "CMC.BRAIN.HERV":
         inputs.append(f"{resdir}/data/fusion_snp_weights/CMC.BRAIN.HERV/CMC.BRAIN.HERV.pos")
+    elif w in REGISTRY_FUSION_ADAPTER_IDS:
+        # Framework-ingested FUSION panel (rules/panel_ingest.smk writes the .pos).
+        inputs.append(f"{resdir}/data/fusion_snp_weights/{w}/{w}.pos")
     elif w in gtex_weights:
         inputs.append(f"{resdir}/data/update_gtex_coord_{w}.done")
     elif w in non_gtex_weights:
