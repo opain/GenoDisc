@@ -30,3 +30,9 @@ dataset. (`CLAUDE.md` holds the generic coding guidelines and points here.)
   against the real binary (e.g. GCTB's `.parRes`/MCMC output differs from older docs).
 - Stage reference data into `resdir` from a stable official URL; encode version/build/ancestry in the
   path. Reference-data paths/credentials and site-specific run details do not belong in this repo.
+- Molecular-QTL panels (TWAS/PWAS/SMR) are declared ONLY in `pipeline/panels/registry.yaml` (one entry
+  per panel; strict schema validated at parse time by `scripts/panel_registry.py`). A new FUSION panel
+  = a registry entry with an `ingest` block + a `config.yaml` flag — no hard-coded panel lists, N
+  tables, dense-set tuples, or HERV-id special-cases anywhere. Set `ancestry` and `ld_density`
+  correctly; the framework handles download/checksum/split/QC, LD routing, and the per-panel
+  `panel_ancestry`/`ancestry_match` outputs. See CONTRIBUTING.md "Adding a QTL panel".

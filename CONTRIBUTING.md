@@ -88,51 +88,76 @@ writes `{gwas}.GW.sbayesrc.clean.csv` (+ `h2_samples.txt`), packaged at `gwas_qc
 SBayesRC is genome-wide — the chr22 test config is a mechanics smoke test (h²≈0); use a whole-genome
 GWAS for meaningful estimates.
 
-## Worked example — adding a FUSION TWAS weight panel
-Adding a new FUSION expression-weight panel is **not** the generic "Adding a reference dataset" flow
-above — TWAS panels have their own machinery. See `pipeline/docs/methods/fetal_brain_twas.md` and
-`herv_rtwas.md` for two completed examples (fetal-brain gene-level; HERV retrotranscriptome). Steps:
+## Adding a QTL panel (TWAS / PWAS / SMR)
+Molecular-QTL panels are driven by a single machine-readable **panel registry**:
+`pipeline/panels/registry.yaml`, one entry per panel. Nothing panel-specific is hard-coded elsewhere —
+the pipeline derives its panel lists from the registry, and the registry is exported into each results
+bundle's manifest so the website and viewer read the same metadata. A FUSION-format panel (the only
+adapter implemented today) needs **a registry entry, nothing else**; the framework downloads, checks
+the checksum, formats, splits and QCs it. The AFR rTWAS panels (`CMC.BRAIN.HERV.AFR`,
+`CMC.BRAIN.RNASEQ.AFR`) are the worked example.
 
-1. **Selection is config-driven.** A panel is a string the run assembles into the `weights` list in
-   `rules/dependencies.smk` (`gtex_weights` + `non_gtex_weights`, plus the `twas_panel_*` appends).
-   A GTEx/Broad panel is just an id appended to `gtex_weights`/`non_gtex_weights`; a bespoke panel
-   gets its own `twas_panel_<name>: F` flag that appends its id.
-2. **Acquisition.** `download_non_gtex_weights` hardcodes the Broad mirror and **pins no checksum** —
-   do not copy that for a contributed panel. Add a dedicated rule that pins the official URL **and a
-   checksum** (`curl … | md5sum -c -`), extracts, and runs a prep script (see `prep_fetal_brain.R` /
-   `prep_herv.R`). Weights land in `{resdir}/data/fusion_snp_weights/<PANEL>/` with a `<PANEL>.pos`
-   (`PANEL WGT ID CHR P0 P1 N`), WGT relative to the panel dir (`--weights_dir`).
-3. **Sample size N.** `scripts/insert_n_nongtex.R` holds a **hardcoded per-panel N table**; a panel
-   missing from it silently gets `N=NA`. A dedicated prep script should set N explicitly.
-4. **Feature IDs.** `combine_twas.R` merges the FUSION `ID` to a gene symbol via biomaRt assuming an
-   Ensembl id. Gene panels must therefore use Ensembl gene IDs (unversioned) or HGNC symbols (which
-   `insert_n_nongtex.R` remaps). Non-gene features (e.g. HERVs) must keep their own id and be routed
-   around the gene-based steps (see point 6).
-5. **LD reference.** `_twas_ref_prefix` (`rules/twas_pwas.smk`) sends every panel to the
-   HapMap3-restricted reference **except** those listed as dense (`psychencode`, `CMC.BRAIN.HERV`).
-   If a panel's weights were trained on a full (non-HapMap3) reference, add it to that list or ~80%
-   of its weight SNPs are dropped. Verify SNP overlap against the reference before deciding.
-6. **Downstream + multiple testing.** TWAS-GSEA/DrugTargetor/CMAP key on gene symbol and are driven
-   by `weights_nosplice`; the FDR in `combine_twas.R` / `package_results_functions.R` is a single
-   Benjamini-Hochberg correction pooled across **all** FUSION expression panels (including non-gene
-   panels like HERV, which are presented alongside the gene panels in the viewer). A non-gene panel
-   must be removed from `weights_nosplice` (so it never enters the gene-symbol-based steps) but still
-   shares the pooled TWAS FDR, and a gene-based analysis requested with no gene-producing panel is
-   guarded at parse time (error).
-7. **Display + gating.** Add the panel id → label to `tidy_panel_names()` and enumerate it in
-   `read_fusion_exp` (`$panels`); extend the "TWAS active" gates (`report.smk`, `dependencies.smk`
-   `resource_inputs`, the viewer `utils_config.R`, `create_report.Rmd`) so the panel's output and
-   viewer tab appear when it is the only TWAS panel enabled.
-8. **Bump `VERSION`** (minor for a new panel; the bundle `schema_version` is unchanged — TWAS nests
-   under the existing `mol_assoc/exp/fusion` block).
+**1. The registry schema** (validated strictly at Snakemake parse time by `scripts/panel_registry.py`
+— an unknown field, a missing required field, or a value outside the controlled vocabulary is a hard
+error, no silent defaults). Required: `id`, `display_name`, `analysis` (list of `TWAS`/`PWAS`/`SMR`),
+`qtl_type` (`eQTL`/`pQTL`/`sQTL`/`other`), `feature_type` (`gene`/`HERV`/`protein`/`splice`), `tissue`,
+`ancestry` (a GenoDisc pop code `EUR`/`AFR`/`AMR`/`CSA`/`EAS`/`MID`, or `multi:<codes>`),
+`training_population`, `sample_size`, `genome_build` (`GRCh37`/`GRCh38`), `id_type`
+(`ensembl_gene`/`hgnc_symbol`/`HERV_family_cytoband`/`uniprot`), `source` (`url`, optional
+`md5`/`doi`/`archive_member`), `citation`, `licence`, `panel_version`, `date_added`. Optional:
+`platform`, `ld_density` (`dense`/`hm3` — **required** for TWAS/PWAS), `fdr_group`,
+`gene_based_downstream` (bool), `split`, `ingest`.
 
-(Gaps this example surfaced, now partly addressed here: the checksum-vs-practice inconsistency, the
-hardcoded N table, the implicit HapMap3 LD routing, the cross-panel FDR, and the `weights_nosplice`
-splicing special-case were all previously undocumented. It also exposed that FUSION's `FeaturePred`
-reference-expression step — which builds the TWAS-GSEA correlation matrix — requires per-chromosome
-PLINK1 `.frq` files alongside the dense reference (`--read-freq`); the 1KG+HGDP migration had dropped
-them, so every panel's predicted reference expression came out all-NA and the correlation matrix
-build failed. `scripts/prep_1kg.R` now regenerates the `.frq` as part of reference prep.)
+**2. To add a framework-ingested FUSION panel**, give the entry an `ingest` block and a `source`:
+```yaml
+- id: MY.PANEL
+  ...
+  ld_density: dense              # see (4)
+  gene_based_downstream: true    # false for HERV/splice (excluded from TWAS-GSEA/DrugTargetor + gene FDR)
+  source: {url: "https://…/weights.tar.gz", md5: "<md5>", doi: "…"}
+  ingest: {adapter: fusion, config_flag: twas_panel_my_panel}
+```
+Then add `twas_panel_my_panel: F` to `config.yaml`. That's it: `rules/panel_ingest.smk` runs one
+generic rule (download → `md5sum -c` → extract → `scripts/adapters/fusion_adapter.R` →
+`scripts/panel_qc.R`) producing `{resdir}/data/fusion_snp_weights/<id>/<id>.pos` + `<id>.qc.json`.
+`dependencies.smk`, `combine_twas.R` and `read_fusion_exp` all pick the panel up from the registry
+by its `config_flag` — no edits there.
+
+**3. Splitting one source into several panels** is declarative — add a `split` filter rather than
+custom code. One figshare archive holding HERVs **and** genes becomes two independently selectable
+panels with two entries sharing a `source`, each with `split: {from: <key>, filter: {feature_type: HERV|gene}}`.
+The `fusion` adapter keeps HERV features (`FAMILY_cytoband` ids) for `feature_type: HERV` and the
+complement for `gene`.
+
+**4. LD reference (`ld_density`).** `hm3` uses the small HapMap3-restricted reference (result-identical,
+far faster) — correct when the weights only span HapMap3 SNPs (GTEx, Broad, fetal-brain panels). `dense`
+uses the full `.fusion.` reference — **required** when the weights were trained on a full reference
+(PsychENCODE, the HERV/rTWAS panels), else ~80% of weight SNPs are dropped. The ingestion QC report
+(`<id>.qc.json`) measures SNP overlap against the ancestry-matched reference — check it before deciding
+(the AFR panels retain ~99% on `dense`, ~17% on `hm3`). The LD reference is always ancestry-matched to
+the **GWAS** population automatically; `ld_density` only picks dense-vs-HapMap3.
+
+**5. Ancestry is first-class.** Set `ancestry` to the panel's training population. At run time the
+pipeline writes `panel_ancestry` + `ancestry_match` onto every result row (one function,
+`scripts/functions/ancestry_match.R`): a panel whose ancestry ≠ the GWAS population is **cross-ancestry**
+— its COLOC/HEIDI are suppressed and it can never be high-confidence; a matched panel is eligible under
+the normal criteria. You don't write any of this; just set `ancestry` correctly.
+
+**6. Format adapters are the extension point.** Only `fusion` is implemented. A new source format
+(e.g. PredictDB→FUSION, or eQTL/pQTL sumstats→SMR BESD) is a new script under `scripts/adapters/`
+presenting the same CLI contract as `fusion_adapter.R` (`--panel_dir --panel --feature_type --id_type
+…` → writes the canonical panel), plus an `adapter:` value in the registry vocabulary. Don't add a
+bespoke per-dataset script.
+
+**7. Tests.** `python3 tests/test_panel_registry.py` (schema validation). Then a chr22 run with your
+panel selected, e.g. `snakemake <bundle target> --configfile tests/config_test.yaml --use-conda -c1`,
+and confirm the panel's rows appear with sensible `panel_ancestry`/`ancestry_match`. Bump `VERSION`
+(minor; the bundle `schema_version` is unchanged — panels nest under the existing `mol_assoc` blocks).
+
+(Legacy EUR panels — GTEx, Broad non-GTEx, PsychENCODE, fetal-brain, EUR HERV — keep their original
+download/prep rules and are migrated into the registry with `ancestry: EUR`; their results are
+unchanged. New panels should use the framework above. Note for maintainers: a newly staged panel must
+also be linked into each versioned resource-epoch dir — see the private `docs/MAINTAINER.md`.)
 
 ## Testing
 The pipeline runs inside its conda environment (`pipeline/envs/main.yaml`, plus per-rule envs

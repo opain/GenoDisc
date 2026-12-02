@@ -579,22 +579,60 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       isTRUE(qc$cross_ancestry_weights)
     }
 
-    output$mol_cross_ancestry_note <- renderUI({
-      req(gwas_data())
-      if (!.mol_cross_ancestry()) return(NULL)
-      div(style = paste0(
+    # Per-panel ancestry status across the molecular-method tables for the picked
+    # GWAS. has_anc = a new bundle carrying per-panel metadata; any_mismatch = at
+    # least one selected panel is cross-ancestry with this GWAS.
+    .mol_ancestry_status <- function() {
+      g <- .pick_mol_gwas()
+      out <- list(has_anc = FALSE, any_mismatch = FALSE)
+      if (is.null(gwas_data()) || is.null(g)) return(out)
+      for (b in c("mol_assoc/exp/fusion", "mol_assoc/protein/fusion",
+                  "mol_assoc/exp/smr", "mol_assoc/protein/smr")) {
+        o <- tryCatch(gd_read(gwas_data(), g, b), error = function(e) NULL)
+        r <- if (is.null(o)) NULL else if (!is.null(o$res)) o$res else o$results
+        if (!is.null(r) && "ancestry_match" %in% names(r)) {
+          out$has_anc <- TRUE
+          if (any(r$ancestry_match == "mismatch", na.rm = TRUE)) out$any_mismatch <- TRUE
+        }
+      }
+      out
+    }
+
+    .mol_note_div <- function(...) div(style = paste0(
             "border: 1px solid var(--gd-border); ",
             "border-left: 4px solid var(--gd-accent-2); ",
             "background: var(--gd-panel-2); color: var(--gd-text-mute); ",
             "border-radius: var(--gd-r-card, 12px); ",
-            "padding: 10px 14px; margin-top: 8px; font-size: 0.9em;"),
-        tags$strong(style = "color: var(--gd-text);", "Cross-ancestry analysis. "),
-        "This GWAS is non-European, while the FUSION and SMR weight panels are ",
-        "European-ancestry. The TWAS/SMR effect estimates (Z / BETA) on the FUSION ",
-        "and SMR tabs below are still informative, but colocalisation (COLOC ",
-        "PP3/PP4) and the SMR HEIDI test are not valid across ancestries, so those ",
-        "columns are omitted. MAGMA is ancestry-matched and unaffected."
-      )
+            "padding: 10px 14px; margin-top: 8px; font-size: 0.9em;"), ...)
+
+    output$mol_cross_ancestry_note <- renderUI({
+      req(gwas_data())
+      st <- .mol_ancestry_status()
+      if (st$has_anc) {
+        # New bundle: ancestry is per panel. Only flag it when a selected panel is
+        # actually cross-ancestry, and point to the Ancestry / Match columns rather
+        # than declaring the whole GWAS cross-ancestry.
+        if (!st$any_mismatch) return(NULL)
+        .mol_note_div(
+          tags$strong(style = "color: var(--gd-text);", "Some panels are cross-ancestry. "),
+          "One or more selected panels do not match this GWAS's ancestry (see the ",
+          "Ancestry / Match columns below). For those panels the effect estimate ",
+          "(Z / BETA) is still shown, but colocalisation (COLOC) and the SMR HEIDI ",
+          "test are omitted and the results are not high-confidence. Ancestry-matched ",
+          "panels are unaffected, as is MAGMA."
+        )
+      } else {
+        # Old bundle (no per-panel metadata): legacy GWAS-level note.
+        if (!.mol_cross_ancestry()) return(NULL)
+        .mol_note_div(
+          tags$strong(style = "color: var(--gd-text);", "Cross-ancestry analysis. "),
+          "This GWAS is non-European, while the FUSION and SMR weight panels are ",
+          "European-ancestry. The TWAS/SMR effect estimates (Z / BETA) on the FUSION ",
+          "and SMR tabs below are still informative, but colocalisation (COLOC ",
+          "PP3/PP4) and the SMR HEIDI test are not valid across ancestries, so those ",
+          "columns are omitted. MAGMA is ancestry-matched and unaffected."
+        )
+      }
     })
 
     ########
@@ -736,20 +774,33 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
         "}"
       )
 
-      cross <- .mol_cross_ancestry()
       tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/exp/fusion")$res
       tmp$TWAS.Z <- round(tmp$TWAS.Z, 3)
-      tmp$`High Confidence` <- tmp$TWAS.P.FDR < 0.05 & tmp$COLOC_logical
+      has_anc <- "ancestry_match" %in% names(tmp)   # new bundles carry per-panel ancestry
+      # High confidence = FDR-significant + colocalised AND the panel is ancestry-
+      # matched to the GWAS. For a cross-ancestry panel COLOC is NA (suppressed in
+      # packaging), so it's excluded anyway; the match gate makes it explicit.
+      match_ok <- if (has_anc) tmp$ancestry_match == "match" else !.mol_cross_ancestry()
+      tmp$`High Confidence` <- tmp$TWAS.P.FDR < 0.05 & tmp$COLOC_logical & match_ok
       tmp$COLOC_logical <- NULL
-      tmp[is.na(tmp)] <- 'NA'
 
       names(tmp)[names(tmp) == 'TWAS.Z'] <- 'Z'
       names(tmp)[names(tmp) == 'TWAS.P'] <- 'P'
       names(tmp)[names(tmp) == 'TWAS.P.FDR'] <- 'P.FDR'
 
       keep <- c("PANEL","CHR","P0","P1","Ensembl ID","Gene Symbol","Z","P","P.FDR")
-      # COLOC is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
-      if (!cross) keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence")
+      if (has_anc) {
+        # Per-panel ancestry: keep COLOC for every panel (NA where cross-ancestry)
+        # and add Ancestry + Match columns, rather than dropping COLOC GWAS-wide.
+        tmp$Ancestry <- tmp$panel_ancestry
+        tmp$Match <- ifelse(tmp$ancestry_match == "match", "matched", "cross-ancestry")
+        keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence","Ancestry","Match")
+      } else if (!.mol_cross_ancestry()) {
+        # Old bundle (no per-panel metadata): legacy blanket behaviour - COLOC is
+        # not valid across ancestries, so drop it for a non-EUR GWAS.
+        keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence")
+      }
+      tmp[is.na(tmp)] <- 'NA'
       tmp <- tmp[, keep, with = F]
 
       datatable(tmp, rownames = F, selection = "none", options = list(
@@ -768,20 +819,26 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
         "}"
       )
 
-      cross <- .mol_cross_ancestry()
       tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/protein/fusion")$res
       tmp$pwas_all.Z <- round(tmp$pwas_all.Z, 3)
-      tmp$`High Confidence` <- tmp$pwas_all.P.FDR < 0.05 & tmp$COLOC_logical
+      has_anc <- "ancestry_match" %in% names(tmp)
+      match_ok <- if (has_anc) tmp$ancestry_match == "match" else !.mol_cross_ancestry()
+      tmp$`High Confidence` <- tmp$pwas_all.P.FDR < 0.05 & tmp$COLOC_logical & match_ok
       tmp$COLOC_logical <- NULL
-      tmp[is.na(tmp)] <- 'NA'
 
       names(tmp)[names(tmp) == 'pwas_all.Z'] <- 'Z'
       names(tmp)[names(tmp) == 'pwas_all.P'] <- 'P'
       names(tmp)[names(tmp) == 'pwas_all.P.FDR'] <- 'P.FDR'
 
       keep <- c("PANEL","CHR","P0","P1","Ensembl ID","Gene Symbol","Z","P","P.FDR")
-      # COLOC is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
-      if (!cross) keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence")
+      if (has_anc) {
+        tmp$Ancestry <- tmp$panel_ancestry
+        tmp$Match <- ifelse(tmp$ancestry_match == "match", "matched", "cross-ancestry")
+        keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence","Ancestry","Match")
+      } else if (!.mol_cross_ancestry()) {
+        keep <- c(keep, "COLOC.PP3","COLOC.PP4","High Confidence")
+      }
+      tmp[is.na(tmp)] <- 'NA'
       tmp <- tmp[, keep, with = F]
 
       datatable(tmp, rownames = F, selection = "none", options = list(
@@ -791,10 +848,13 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
 
     output$mol_assoc_smr_expr_table <- renderDataTable({
       req(gwas_data()); req(.pick_mol_gwas())
-      cross <- .mol_cross_ancestry()
-      # Exponential-format P (col 7) and P.FDR (col 8) always; P (HEIDI) (col 9)
-      # only when present. Null/NaN-safe so a missing value never breaks the render.
-      expo <- if (cross) "[7,8]" else "[7,8,9]"
+      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/exp/smr")$res
+      has_anc <- "ancestry_match" %in% names(tmp)
+      match_ok <- if (has_anc) tmp$ancestry_match == "match" else !.mol_cross_ancestry()
+      # HEIDI (col 9) shown whenever kept: new bundles always keep it (NA for a
+      # cross-ancestry panel); old bundles only for a matched (EUR) GWAS.
+      keep_heidi <- has_anc || !.mol_cross_ancestry()
+      expo <- if (keep_heidi) "[7,8,9]" else "[7,8]"
       js <- c(
         "function(row, data, displayNum, index){",
         paste0("  ", expo, ".forEach(function(i){ var v = data[i];"),
@@ -804,12 +864,16 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
         "}"
       )
 
-      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/exp/smr")$res
       keep <- c("PANEL","CHR","BP","Ensembl ID","Gene Symbol","b_SMR","se_SMR","p_SMR","p_SMR.FDR")
-      # HEIDI is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
-      if (!cross) {
-        tmp$`High Confidence` <- tmp$p_SMR.FDR < 0.05 & tmp$p_HEIDI > 0.05
+      if (keep_heidi) {
+        # HC also requires an ancestry-matched panel (HEIDI is NA cross-ancestry).
+        tmp$`High Confidence` <- tmp$p_SMR.FDR < 0.05 & tmp$p_HEIDI > 0.05 & match_ok
         keep <- c(keep, "p_HEIDI", "High Confidence")
+      }
+      if (has_anc) {
+        tmp$Ancestry <- tmp$panel_ancestry
+        tmp$Match <- ifelse(tmp$ancestry_match == "match", "matched", "cross-ancestry")
+        keep <- c(keep, "Ancestry", "Match")
       }
       tmp <- tmp[, keep, with = F]
       tmp$b_SMR <- round(tmp$b_SMR, 3)
@@ -828,8 +892,10 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
 
     output$mol_assoc_smr_protein_table <- renderDataTable({
       req(gwas_data()); req(.pick_mol_gwas())
-      cross <- .mol_cross_ancestry()
-      expo <- if (cross) "[7,8]" else "[7,8,9]"
+      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/protein/smr")$res
+      has_anc <- "ancestry_match" %in% names(tmp)
+      keep_heidi <- has_anc || !.mol_cross_ancestry()
+      expo <- if (keep_heidi) "[7,8,9]" else "[7,8]"
       js <- c(
         "function(row, data, displayNum, index){",
         paste0("  ", expo, ".forEach(function(i){ var v = data[i];"),
@@ -839,10 +905,13 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
         "}"
       )
 
-      tmp <- gd_read(gwas_data(), .pick_mol_gwas(), "mol_assoc/protein/smr")$res
       keep <- c("PANEL","CHR","BP","Ensembl ID","Gene Symbol","b_SMR","se_SMR","p_SMR","p_SMR.FDR")
-      # HEIDI is not valid across ancestries (all NA) - drop it for cross-ancestry GWAS.
-      if (!cross) keep <- c(keep, "p_HEIDI")
+      if (keep_heidi) keep <- c(keep, "p_HEIDI")   # NA for a cross-ancestry panel
+      if (has_anc) {
+        tmp$Ancestry <- tmp$panel_ancestry
+        tmp$Match <- ifelse(tmp$ancestry_match == "match", "matched", "cross-ancestry")
+        keep <- c(keep, "Ancestry", "Match")
+      }
       tmp <- tmp[, keep, with = F]
       tmp$b_SMR <- round(tmp$b_SMR, 3)
       tmp$se_SMR <- round(tmp$se_SMR, 3)
