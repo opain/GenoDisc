@@ -33,4 +33,4 @@ doi:10.1038/s41467-024-48153-z. Tutorial: https://rodrigoduarte88.github.io/neur
 **Display.** HERV features are surfaced in the viewer by their HERV id (the
 `Gene Symbol`/`Ensembl ID` columns are populated with the HERV id during
 packaging, so tables, the summary heatmap and cross-GWAS views show them without
-viewer-code changes). The panel appears as "Brain - DLPFC HERVs (Duarte)".
+viewer-code changes). The panel appears as "Brain - DLPFC HERVs (CMC)".

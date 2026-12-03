@@ -1241,7 +1241,7 @@
   panel_version: 1
   date_added: '2026-12-02'
 - id: CMC.BRAIN.HERV
-  display_name: Brain - DLPFC HERVs (Duarte)
+  display_name: Brain - DLPFC HERVs (CMC)
   analysis:
   - TWAS
   qtl_type: eQTL
@@ -1429,7 +1429,7 @@
   date_added: '2026-12-02'
   ld_density: hm3
 - id: CMC.BRAIN.HERV.AFR
-  display_name: Brain - DLPFC HERVs (Duarte, AFR)
+  display_name: Brain - DLPFC HERVs (CMC, AFR)
   analysis:
   - TWAS
   qtl_type: eQTL

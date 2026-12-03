@@ -379,7 +379,7 @@ tidy_panel_names<-function(x){
     "psychencode"                           = "Brain - DLPFC (PsychENCODE)",
     "kcl_brainbank_motor_cortex"            = "Brain - Motor cortex (KCL Brain Bank)",
     "FETAL.BRAIN.RNASEQ"                    = "Brain - Fetal (Bray & Pain)",
-    "CMC.BRAIN.HERV"                        = "Brain - DLPFC HERVs (Duarte)"
+    "CMC.BRAIN.HERV"                        = "Brain - DLPFC HERVs (CMC)"
   )
 
   mapped <- unname(panel_map[x])
