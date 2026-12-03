@@ -1539,7 +1539,7 @@
     url: https://zenodo.org/records/15334125
     doi: 10.5281/zenodo.15334125
   citation: Castel SE, et al. (2025) A map of blood regulatory variation in South Africans enables
-    GWAS interpretation. Nat Genet 57:1628.
+    GWAS interpretation. Nat Genet 57:1628-1637. doi:10.1038/s41588-025-02223-0
   licence: 'Non-commercial use only: "All data are made available for non-commercial use only."
     (SABR README, Zenodo 15334125)'
   panel_version: 1

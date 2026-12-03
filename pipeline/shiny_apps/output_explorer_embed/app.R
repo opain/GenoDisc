@@ -672,7 +672,7 @@ server <- function(input, output, session) {
   observeEvent(session$clientData, {
     for (tab in c("Overview", "GWAS QC", "SNP-h² & rG", "SNP Associations",
                    "Molecular Associations", "Enrichment Analysis",
-                   "References", "Configuration")) {
+                   "Write-up", "Configuration")) {
       hideTab("main_tabs", tab)
     }
   }, once = TRUE)
@@ -711,7 +711,7 @@ server <- function(input, output, session) {
     cf <- config_flags()
     showTab("main_tabs", "Overview")
     showTab("main_tabs", "GWAS QC")
-    showTab("main_tabs", "References")
+    showTab("main_tabs", "Write-up")
     showTab("main_tabs", "Configuration")
 
     toggle <- function(tab, cond) {

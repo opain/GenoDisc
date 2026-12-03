@@ -240,6 +240,8 @@ referencesServer <- function(id, gwas_data = NULL) {
         cite('PsychENCODE DLPFC TWAS SNP-weights', 'http://resource.psychencode.org/', pubmed('30545856'), 'Dataset', 'TWAS'),
         cite('PsychENCODE DLPFC eQTL data for SMR', 'http://cnsgenomics.com/data/SMR/', pubmed('30545857'), 'Dataset', 'SMR'),
         cite('MetaBrain eQTL data for SMR', 'https://www.metabrain.nl/cis-eqtls.html', pubmed('36823318'), 'Dataset', 'SMR'),
+        cite('SABR whole-blood eQTL data for SMR (AFR)', 'https://zenodo.org/records/15334125', doi('10.1038/s41588-025-02223-0'), 'Dataset', 'SMR'),
+        cite('CMC brain gene and HERV TWAS SNP-weights (AFR)', 'https://doi.org/10.18742/22179655', doi('10.1038/s41467-024-48153-z'), 'Dataset', 'TWAS'),
         cite('ROSMAP/Banner DLPFC PWAS SNP-weights and eQTL in SMR results', 'https://www.synapse.org/#!Synapse:syn23627957', pubmed('33510477'), 'Dataset', 'PWAS and SMR'),
         cite('DrugTargetor', 'https://drugtargetor.com/', pubmed('30517594'), 'Dataset', 'Drug repurposing'),
         cite('CAMERA (VIF-OLS ATC enrichment)', 'https://doi.org/10.1093/nar/gks461', doi('10.1093/nar/gks461'), 'Software', 'ATC drug-class enrichment (VIF-OLS contrast)'),
