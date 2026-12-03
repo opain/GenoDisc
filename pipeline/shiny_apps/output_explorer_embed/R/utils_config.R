@@ -39,7 +39,12 @@ parse_config_flags <- function(config) {
   twas_panel_fusion <- flag(config, "twas_panel_fusion")
   twas_panel_fetal_brain <- flag(config, "twas_panel_fetal_brain")
   twas_panel_herv <- flag(config, "twas_panel_herv")
-  twas <- any(twas_panel_psychencode, twas_panel_fusion, twas_panel_fetal_brain, twas_panel_herv)
+  # Framework-ingested (registry) panels have their own config_flag; the viewer has
+  # no registry, so detect them by prefix: any `twas_panel_*` / `smr_panel_*: T`.
+  any_flag <- function(config, prefix) any(grepl(paste0('^', prefix, '[^:]+: T$'), config))
+  twas <- any(twas_panel_psychencode, twas_panel_fusion, twas_panel_fetal_brain, twas_panel_herv,
+              any_flag(config, "twas_panel_"))
+  smr_registry <- any_flag(config, "smr_panel_")
   twas_conditional <- flag(config, "twas_conditional") & twas == TRUE
 
   smr_expression_panel_psychencode <- flag(config, "smr_expression_panel_psychencode")
@@ -81,6 +86,7 @@ parse_config_flags <- function(config) {
                    smr_expression_panel_metabrain_hippocampus,
                    smr_expression_panel_metabrain_spinalcord,
                    smr_expression_panel_eqtlgen,
+                   smr_registry,
                    pwas_panel_rosmap,
                    pwas_panel_banner,
                    smr_protein_panel_rosmap)
@@ -93,7 +99,8 @@ parse_config_flags <- function(config) {
 
   smr_expression <- any(smr_expression_panel_psychencode,
                         metabrain,
-                        smr_expression_panel_eqtlgen)
+                        smr_expression_panel_eqtlgen,
+                        smr_registry)
 
   expression <- any(twas,
                     smr_expression)

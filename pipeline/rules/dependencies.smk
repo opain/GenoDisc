@@ -58,6 +58,11 @@ REGISTRY_SMR_ADAPTER_IDS = set(
 REGISTRY_SMR_SELECTED = [
     e['id'] for e in _panel_registry.smr_adapter_panels(PANEL_REGISTRY)
     if config.get(e['ingest']['config_flag']) == "T"]
+# Framework-ingested TWAS panels this run selected via their config_flag. They
+# count as "TWAS enabled" on their own (no legacy twas_panel_* flag needed).
+REGISTRY_TWAS_SELECTED = [
+    e['id'] for e in _panel_registry.panels_for_analysis(PANEL_REGISTRY, 'TWAS')
+    if e.get('ingest') and config.get(e['ingest']['config_flag']) == "T"]
 
 ######
 # Check config file
@@ -147,7 +152,8 @@ if config.get('twas_gsea_pathway', 'F') == 'T':
 # Error rather than silently producing empty enrichment.
 _gene_twas_panel = (config.get('twas_panel_fusion', 'F') == 'T'
                     or config.get('twas_panel_psychencode', 'F') == 'T'
-                    or config.get('twas_panel_fetal_brain', 'F') == 'T')
+                    or config.get('twas_panel_fetal_brain', 'F') == 'T'
+                    or any(i not in REGISTRY_NON_GENE_TWAS for i in REGISTRY_TWAS_SELECTED))
 _gene_downstream_on = [f for f in ('twas_gsea_drugtargetor',
                                    'twas_gsea_drugtargetor_nondirectional',
                                    'twas_gsea_pathway', 'twas_gsea_cmap')
@@ -1985,7 +1991,7 @@ if magma_interaction_enabled:
     resource_inputs.append(rules.prep_tissue_exp.output)
 
 # TWAS
-if config["twas_panel_fusion"] == "T" or config["twas_panel_psychencode"] == "T" or config["twas_panel_fetal_brain"] == "T" or config["twas_panel_herv"] == "T":
+if config["twas_panel_fusion"] == "T" or config["twas_panel_psychencode"] == "T" or config["twas_panel_fetal_brain"] == "T" or config["twas_panel_herv"] == "T" or REGISTRY_TWAS_SELECTED:
     resource_inputs.extend([
         rules.install_fusion.output,
         rules.install_plink2R.output
