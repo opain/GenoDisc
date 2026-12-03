@@ -1492,3 +1492,61 @@
   licence: CC BY 4.0
   panel_version: 1
   date_added: '2026-12-02'
+- id: sabr_blood_afr
+  display_name: Whole Blood (SABR, AFR)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Whole blood
+  ancestry: AFR
+  training_population: 'Continental Southern African: South Eastern Bantu-speaking Bapedi, Tsonga
+    and Zulu participants of the AWI-Gen cohort (SABR resource; mid-pass WGS, imputed)'
+  sample_size: 614
+  platform: null
+  genome_build: GRCh38
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  ingest:
+    adapter: qtl_sumstats_besd
+    config_flag: smr_panel_sabr_blood_afr
+    qtl:
+      files:
+      - url: https://zenodo.org/records/15334125/files/SABR_eQTL_allpairs.txt.bgz?download=1
+        md5: ed2934aacd66a65b4dc41b26d16ba396
+      columns:
+        chr: '#locus_contig'
+        pos: locus_position
+        effect_allele: allele_alt
+        other_allele: allele_ref
+        probe: gene_id
+        beta: slope
+        se: slope_se
+        p: pval_nominal
+        maf: maf
+      freq: reference
+      id_mapping: pos_alleles
+      probe_annotation:
+        source: gencode
+        version: 34
+        gtf_md5: 53901912df1002aae5a173cb505399d7
+      egenes:
+        url: https://zenodo.org/records/15334125/files/SABR_eQTL_genes.txt.gz?download=1
+        md5: 8d75c93fa3f916ee72073260d0a919e7
+        gene_col: gene_id
+        q_col: qval
+  source:
+    url: https://zenodo.org/records/15334125
+    doi: 10.5281/zenodo.15334125
+  citation: Castel SE, et al. (2025) A map of blood regulatory variation in South Africans enables
+    GWAS interpretation. Nat Genet 57:1628.
+  licence: 'Non-commercial use only: "All data are made available for non-commercial use only."
+    (SABR README, Zenodo 15334125)'
+  panel_version: 1
+  date_added: '2026-12-02'
+  notes: 'cis-eQTL full summary statistics (fastQTL nominal; README: GTEx/TOPMed v10 pipeline,
+    GENCODE v34, 60 PEER + 20 genotype PCs) built into an SMR BESD by the qtl_sumstats_besd
+    adapter. eQTL files only (not sQTL). N=614 is constant (ma_count/maf = 1228 alleles for every
+    pair). The source gives folded MAF only, so the .esi frequency is the 1KG+HGDP AFR reference
+    frequency of the effect (alt) allele (freq: reference). All tested genes are included; SMR
+    itself tests only probes with a cis-eQTL at p < 5e-8.'

@@ -289,3 +289,60 @@ rule format_metabrain_smr:
     "Rscript --vanilla {workflow.basedir}/scripts/format_metabrain_smr.R --pipeline_dir {workflow.basedir} \
       --gwas {wildcards.gwas} \
       --config_file {params.config_file} > {log} 2>&1"
+
+###
+# Run SMR with framework-built panels (registry ingest.adapter qtl_sumstats_besd)
+###
+# One generic rule for every registry SMR panel built from QTL summary statistics
+# (rules/panel_ingest.smk). Selected per run by the entry's config_flag
+# (REGISTRY_SMR_SELECTED); packaged by read_smr_exp from the registry.
+
+def _registry_smr_diff_freq(w):
+    # As _smr_diff_freq, plus: also relax when the PANEL's ancestry does not match
+    # the GWAS population. A matched-ancestry run keeps SMR's default abort (>5% of
+    # SNPs with allele-frequency difference > 0.2), but an ancestry-mismatched panel
+    # differs from the GWAS/LD reference by design (~20-33% of SNPs for an EUR GWAS
+    # vs an AFR/EAS panel), which would otherwise abort SMR. SMR still drops the
+    # discordant SNPs; HEIDI is suppressed for mismatched panels in packaging.
+    pop = _pop(w)
+    panel_anc = PANEL_REGISTRY_BY_ID[w.id]['ancestry']
+    relax = pop != 'EUR' or _panel_registry.ancestry_match(pop, panel_anc) != 'match'
+    return '--diff-freq-prop 1' if relax else ''
+
+rule run_registry_smr:
+  wildcard_constraints:
+    id = "|".join(_re.escape(x) for x in REGISTRY_SMR_ADAPTER_IDS) if REGISTRY_SMR_ADAPTER_IDS else r"a^"
+  resources:
+    mem_mb=8000
+  input:
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.cojo",
+    f"{resdir}/data/smr_panels/{{id}}/{{id}}.qc.json",
+    rules.download_smr.output
+  output:
+    "{outdir}/results/{gwas}/smr/registry/{id}/{gwas}_smr_{id}_chr{chr}.smr"
+  benchmark:
+    "{outdir}/benchmarks/run_registry_smr_{gwas}_{id}_chr{chr}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir,
+    population=_pop,
+    diff_freq=_registry_smr_diff_freq
+  log:
+    "{outdir}/logs/run_registry_smr-{gwas}-{id}-chr{chr}.log"
+  shell:
+    "{params.resdir}/software/smr/smr_linux_x86_64 \
+    --bfile {params.resdir}/data/1kg_hgdp/1KG.Phase3.{params.population}.MAF_001.chr{wildcards.chr} \
+    --gwas-summary {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.cojo \
+    --beqtl-summary {params.resdir}/data/smr_panels/{wildcards.id}/{wildcards.id}.chr{wildcards.chr} \
+    {params.diff_freq} \
+    --out {outdir}/results/{wildcards.gwas}/smr/registry/{wildcards.id}/{wildcards.gwas}_smr_{wildcards.id}_chr{wildcards.chr} \
+    --thread-num 1 > {log} 2>&1"
+
+rule run_registry_smr_chr:
+    wildcard_constraints:
+      id = "|".join(_re.escape(x) for x in REGISTRY_SMR_ADAPTER_IDS) if REGISTRY_SMR_ADAPTER_IDS else r"a^"
+    input:
+      lambda w: expand("{outdir}/results/{gwas}/smr/registry/{id}/{gwas}_smr_{id}_chr{chr}.smr", gwas=w.gwas, id=w.id, chr=chromosomes, outdir={outdir})
+    output:
+      touch("{outdir}/results/{gwas}/checks/registry_smr_{id}_all_chr.done")

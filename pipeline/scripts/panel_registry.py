@@ -78,9 +78,38 @@ SPLIT_ALLOWED = set(SPLIT_REQUIRED)
 
 # ``ingest`` sub-schema (optional): present only on panels ingested by the
 # framework (download + format adapter) rather than a bespoke legacy rule.
-ADAPTER_VALUES = ("fusion",)   # only the FUSION adapter is implemented
+#   fusion            - pre-built FUSION weights archive (TWAS/PWAS)
+#   qtl_sumstats_besd - QTL summary statistics -> SMR BESD (SMR); needs `qtl`
+ADAPTER_VALUES = ("fusion", "qtl_sumstats_besd")
 INGEST_REQUIRED = ("adapter", "config_flag")
-INGEST_ALLOWED = set(INGEST_REQUIRED)
+INGEST_ALLOWED = set(INGEST_REQUIRED) | {"qtl"}
+
+# ``ingest.qtl`` sub-schema (adapter qtl_sumstats_besd). Everything dataset-
+# specific about turning a QTL summary-statistics release into an SMR BESD lives
+# here, so the adapter (scripts/adapters/qtl_sumstats_besd.R) has no per-dataset
+# code. NB: never use a bare key `n`/`y`/`yes`/`no`/`on`/`off` - the R yaml
+# reader is YAML 1.1 and turns them into booleans (hence `sample_size`).
+QTL_REQUIRED = ("files", "columns", "freq", "id_mapping", "probe_annotation", "egenes")
+QTL_ALLOWED = set(QTL_REQUIRED) | {"md5_manifest", "n_filter"}
+QTL_FILE_ALLOWED = {"url", "md5"}
+QTL_COLUMNS_REQUIRED = ("chr", "pos", "effect_allele", "probe", "beta", "se", "p")
+# Exactly one of other_allele / alleles (+ alleles_sep) gives the non-effect allele.
+QTL_COLUMNS_ALLOWED = set(QTL_COLUMNS_REQUIRED) | {
+    "other_allele", "alleles", "alleles_sep", "eaf", "maf", "sample_size"}
+# Effect-allele frequency written to the BESD .esi:
+#   column              - the dataset's own EAF (columns.eaf)
+#   reference           - the panel-ancestry 1KG+HGDP reference frequency of the effect allele
+#   maf_oriented_by_ref - the dataset's folded MAF (columns.maf), assigned to the
+#                         allele whose reference frequency it is closer to
+#   none                - NA (SMR then skips the eQTL leg of its frequency check)
+QTL_FREQ_VALUES = ("column", "reference", "maf_oriented_by_ref", "none")
+# Variant -> LD-reference rsID: (chr, BP in the entry's genome_build, alleles).
+QTL_ID_MAPPING_VALUES = ("pos_alleles",)
+QTL_PROBE_ANNOT_SOURCES = ("gencode",)
+QTL_PROBE_ANNOT_ALLOWED = {"source", "version", "gtf_md5"}
+QTL_EGENES_ALLOWED = {"url", "md5", "gene_col", "q_col"}
+QTL_N_FILTER_ALLOWED = {"min_fraction_of_max"}
+QTL_MD5_MANIFEST_ALLOWED = {"url", "md5"}
 
 
 class RegistryError(ValueError):
@@ -201,6 +230,101 @@ def _validate_entry(entry: Dict[str, Any]) -> None:
         if not entry["source"].get("archive_member") and not entry["source"].get("md5"):
             # not fatal, but checksum is strongly recommended; require a URL only.
             pass
+        if ing["adapter"] == "qtl_sumstats_besd":
+            if "SMR" not in analysis:
+                raise RegistryError(
+                    f"{where}: adapter qtl_sumstats_besd builds an SMR BESD; 'analysis' must include SMR")
+            if "qtl" not in ing:
+                raise RegistryError(f"{where}: adapter qtl_sumstats_besd requires an ingest.qtl block")
+            _validate_qtl(where, entry, ing["qtl"])
+        elif "qtl" in ing:
+            raise RegistryError(f"{where}: ingest.qtl is only valid with adapter qtl_sumstats_besd")
+
+
+def _validate_qtl(where: str, entry: Dict[str, Any], q: Any) -> None:
+    """Strict schema for ingest.qtl (adapter qtl_sumstats_besd)."""
+    w = f"{where}: ingest.qtl"
+    if not isinstance(q, dict):
+        raise RegistryError(f"{w} must be a mapping")
+    unknown = set(q) - QTL_ALLOWED
+    if unknown:
+        raise RegistryError(f"{w}: unknown field(s) {sorted(unknown)}")
+    missing = [f for f in QTL_REQUIRED if f not in q]
+    if missing:
+        raise RegistryError(f"{w}: missing required field(s) {missing}")
+
+    # md5_manifest (optional): a checksum list keyed by file basename, itself pinned.
+    man = q.get("md5_manifest")
+    if man is not None:
+        if not isinstance(man, dict) or set(man) - QTL_MD5_MANIFEST_ALLOWED \
+                or not man.get("url") or not man.get("md5"):
+            raise RegistryError(f"{w}: md5_manifest must be a mapping with url + md5")
+
+    # files: non-empty list of {url, md5?}; '{chr}' in a url expands to 1..22.
+    files = q["files"]
+    if not isinstance(files, list) or not files:
+        raise RegistryError(f"{w}: 'files' must be a non-empty list")
+    for f in files:
+        if not isinstance(f, dict) or not f.get("url"):
+            raise RegistryError(f"{w}: each files entry must be a mapping with a url")
+        if set(f) - QTL_FILE_ALLOWED:
+            raise RegistryError(f"{w}: unknown files field(s) {sorted(set(f) - QTL_FILE_ALLOWED)}")
+        if not f.get("md5") and man is None:
+            raise RegistryError(f"{w}: file {f['url']!r} has no md5 and there is no md5_manifest")
+        if f.get("md5") and "{chr}" in f["url"]:
+            raise RegistryError(f"{w}: a per-chromosome url template takes its md5s from md5_manifest")
+
+    # columns: source column names for each canonical field.
+    cols = q["columns"]
+    if not isinstance(cols, dict):
+        raise RegistryError(f"{w}: 'columns' must be a mapping")
+    c_unknown = set(cols) - QTL_COLUMNS_ALLOWED
+    if c_unknown:
+        raise RegistryError(f"{w}: unknown columns field(s) {sorted(c_unknown)}")
+    c_missing = [c for c in QTL_COLUMNS_REQUIRED if not cols.get(c)]
+    if c_missing:
+        raise RegistryError(f"{w}: columns missing required {c_missing}")
+    if bool(cols.get("other_allele")) == bool(cols.get("alleles")):
+        raise RegistryError(f"{w}: columns needs exactly one of other_allele / alleles")
+    if cols.get("alleles") and not cols.get("alleles_sep"):
+        raise RegistryError(f"{w}: columns.alleles requires columns.alleles_sep")
+
+    _validate_enum(w, "freq", q["freq"], QTL_FREQ_VALUES)
+    if q["freq"] == "column" and not cols.get("eaf"):
+        raise RegistryError(f"{w}: freq 'column' requires columns.eaf")
+    if q["freq"] == "maf_oriented_by_ref" and not cols.get("maf"):
+        raise RegistryError(f"{w}: freq 'maf_oriented_by_ref' requires columns.maf")
+    if q["freq"] in ("reference", "maf_oriented_by_ref") and \
+            str(entry["ancestry"]).startswith("multi:"):
+        raise RegistryError(
+            f"{w}: freq {q['freq']!r} needs a single reference population; a multi: ancestry is ambiguous")
+
+    _validate_enum(w, "id_mapping", q["id_mapping"], QTL_ID_MAPPING_VALUES)
+
+    pa = q["probe_annotation"]
+    if not isinstance(pa, dict) or set(pa) != QTL_PROBE_ANNOT_ALLOWED:
+        raise RegistryError(
+            f"{w}: probe_annotation must have exactly {sorted(QTL_PROBE_ANNOT_ALLOWED)}")
+    _validate_enum(w, "probe_annotation.source", pa["source"], QTL_PROBE_ANNOT_SOURCES)
+    if not isinstance(pa["version"], int) or pa["version"] <= 0:
+        raise RegistryError(f"{w}: probe_annotation.version must be a positive integer")
+
+    eg = q["egenes"]
+    if not isinstance(eg, dict) or set(eg) - QTL_EGENES_ALLOWED \
+            or not all(eg.get(k) for k in ("url", "gene_col", "q_col")):
+        raise RegistryError(f"{w}: egenes must be a mapping with url, gene_col, q_col (md5 optional)")
+    if not eg.get("md5") and man is None:
+        raise RegistryError(f"{w}: egenes file has no md5 and there is no md5_manifest")
+
+    nf = q.get("n_filter")
+    if nf is not None:
+        if not cols.get("sample_size"):
+            raise RegistryError(f"{w}: n_filter requires columns.sample_size")
+        if not isinstance(nf, dict) or set(nf) != QTL_N_FILTER_ALLOWED:
+            raise RegistryError(f"{w}: n_filter must be {{min_fraction_of_max: <0-1>}}")
+        fr = nf["min_fraction_of_max"]
+        if not isinstance(fr, (int, float)) or isinstance(fr, bool) or not 0 < fr <= 1:
+            raise RegistryError(f"{w}: n_filter.min_fraction_of_max must be in (0, 1]")
 
 
 def load_registry(path: str | None = None) -> List[Dict[str, Any]]:
@@ -253,6 +377,43 @@ def n_by_id(registry) -> Dict[str, int]:
 def adapter_panels(registry) -> List[Dict[str, Any]]:
     """Panels ingested by the framework (have an ``ingest`` block)."""
     return [e for e in registry if e.get("ingest")]
+
+
+def smr_adapter_panels(registry) -> List[Dict[str, Any]]:
+    """Panels whose SMR BESD is built by the qtl_sumstats_besd adapter."""
+    return [e for e in adapter_panels(registry)
+            if e["ingest"]["adapter"] == "qtl_sumstats_besd"]
+
+
+def gencode_versions(registry) -> Dict[int, str]:
+    """{GENCODE version: GTF md5} used by qtl_sumstats_besd probe annotation.
+
+    Raises RegistryError if two entries pin the same version to different md5s.
+    """
+    out: Dict[int, str] = {}
+    for e in smr_adapter_panels(registry):
+        pa = e["ingest"]["qtl"]["probe_annotation"]
+        v, md5 = pa["version"], pa["gtf_md5"]
+        if out.get(v, md5) != md5:
+            raise RegistryError(f"GENCODE v{v} pinned to conflicting md5s ({out[v]} vs {md5})")
+        out[v] = md5
+    return out
+
+
+def ancestry_match(gwas_pop: str, panel_ancestry: str) -> str:
+    """Python mirror of scripts/functions/ancestry_match.R (keep the two in sync).
+
+    "match" on pop-code equality or membership of a multi:<codes> ancestry,
+    "mismatch" otherwise, "unknown" when either side is missing.
+    """
+    if not gwas_pop or not panel_ancestry:
+        return "unknown"
+    gp = str(gwas_pop).strip().upper()
+    pa = str(panel_ancestry).strip()
+    if pa.startswith("multi:"):
+        codes = [c.strip().upper() for c in pa[len("multi:"):].split(",") if c.strip()]
+        return "match" if gp in codes else "mismatch"
+    return "match" if gp == pa.upper() else "mismatch"
 
 
 def manifest_entries(registry) -> List[Dict[str, Any]]:

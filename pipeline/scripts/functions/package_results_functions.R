@@ -611,9 +611,27 @@ read_smr_exp<-function(config, gwas){
                           smr_expression_panel_metabrain_hippocampus_logical,
                           smr_expression_panel_metabrain_spinalcord_logical)
 
+  # Framework-built SMR expression panels (registry ingest.adapter
+  # qtl_sumstats_besd) selected by their config_flag. Registry-driven: a new
+  # panel needs no edit here. PANEL = display_name (the ancestry-tag join key).
+  resdir <- read_param(config = config, param = 'resdir', return_obj = F)
+  .reg <- tryCatch(load_panel_registry(
+            file.path(getOption('pipeline_dir'), 'panels', 'registry.yaml')),
+            error = function(e) NULL)
+  .adapter_smr <- list()
+  for(e in .reg){
+    ing <- e$ingest
+    if(!is.null(ing) && identical(ing$adapter, 'qtl_sumstats_besd') &&
+       ('SMR' %in% unlist(e$analysis)) && !identical(e$feature_type, 'protein')){
+      fl <- read_param(config = config, param = ing$config_flag, return_obj = F)
+      if(!is.na(fl) && fl == "T") .adapter_smr[[e$id]] <- e
+    }
+  }
+
   smr_expression_logical<-any(smr_expression_panel_psychencode_logical,
                           metabrain_logical,
-                          smr_expression_panel_eqtlgen_logical)
+                          smr_expression_panel_eqtlgen_logical,
+                          length(.adapter_smr) > 0)
 
   panels<-NULL
   res<-NULL
@@ -678,6 +696,17 @@ read_smr_exp<-function(config, gwas){
                                                                     N_gene=19250))
     }
 
+    for(e in .adapter_smr){
+      # N_gene = probes in the built BESD (from the panel QC report).
+      qc_path <- file.path(resdir, 'data', 'smr_panels', e$id, paste0(e$id, '.qc.json'))
+      n_gene <- if(file.exists(qc_path)) jsonlite::read_json(qc_path)$probes$n_in_besd else NA
+      panels<-rbind(panels, data.frame(Type='Expression',
+                                       Software='SMR',
+                                       Panel=e$display_name,
+                                       N_indiv=e$sample_size,
+                                       N_gene=n_gene))
+    }
+
     # Read in the results
     res<-NULL
 
@@ -740,6 +769,19 @@ read_smr_exp<-function(config, gwas){
 
       res<-rbind(res, smr_metabrain_tmp)
 
+      }
+    }
+
+    for(e in .adapter_smr){
+      d <- file.path(outdir, 'results', gwas, 'smr', 'registry', e$id)
+      fs <- list.files(d, pattern = paste0('^', gwas, '_smr_', e$id, '_chr[0-9]+\\.smr$'), full.names = TRUE)
+      smr_reg <- rbindlist(lapply(fs, fread), fill = TRUE)
+      if(nrow(smr_reg) > 0){
+        smr_reg$PANEL <- e$display_name
+        smr_reg$probeID <- gsub('\\..*', '', smr_reg$probeID)
+        smr_reg <- smr_reg[, c('PANEL','ProbeChr','Probe_bp','probeID','Gene','b_SMR','se_SMR','p_SMR','p_HEIDI'), with=F]
+        names(smr_reg) <- c('PANEL','CHR','BP','Ensembl ID','Gene Symbol','b_SMR','se_SMR','p_SMR','p_HEIDI')
+        res <- rbind(res, smr_reg)
       }
     }
 

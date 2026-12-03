@@ -37,6 +37,7 @@ sys.path.insert(0, os.path.join(workflow.basedir, 'scripts'))
 import panel_registry as _panel_registry
 PANEL_REGISTRY = _panel_registry.load_registry(
     os.path.join(workflow.basedir, 'panels', 'registry.yaml'))
+PANEL_REGISTRY_BY_ID = _panel_registry.by_id(PANEL_REGISTRY)
 # TWAS/PWAS panels trained on a full (non-HapMap3) reference -> dense '.fusion.' LD.
 REGISTRY_DENSE = set(_panel_registry.dense_fusion_ids(PANEL_REGISTRY))
 # TWAS panels whose features are NOT genes (splice/HERV/...): excluded from the
@@ -49,6 +50,14 @@ REGISTRY_NON_GENE_TWAS = set(
 REGISTRY_FUSION_ADAPTER_IDS = set(
     e['id'] for e in _panel_registry.adapter_panels(PANEL_REGISTRY)
     if e['ingest']['adapter'] == 'fusion')
+# SMR panels whose BESD the framework builds from QTL summary statistics
+# (adapter qtl_sumstats_besd; see rules/panel_ingest.smk) and the subset this run
+# selected via each entry's config_flag. Run by rules/smr.smk run_registry_smr.
+REGISTRY_SMR_ADAPTER_IDS = set(
+    e['id'] for e in _panel_registry.smr_adapter_panels(PANEL_REGISTRY))
+REGISTRY_SMR_SELECTED = [
+    e['id'] for e in _panel_registry.smr_adapter_panels(PANEL_REGISTRY)
+    if config.get(e['ingest']['config_flag']) == "T"]
 
 ######
 # Check config file
@@ -2026,7 +2035,7 @@ any_smr = any(config.get(k) == "T" for k in [
     "smr_expression_panel_metabrain_spinalcord",
     "smr_expression_panel_eqtlgen",
     "smr_protein_panel_rosmap"
-])
+]) or bool(REGISTRY_SMR_SELECTED)
 
 if any_smr:
     resource_inputs.append(rules.download_smr.output)
@@ -2050,6 +2059,11 @@ if config["smr_expression_panel_eqtlgen"] == "T":
 
 if config["smr_protein_panel_rosmap"] == "T":
     resource_inputs.append(rules.format_rosmap_smr_data.output)
+
+# Framework-built SMR panels (registry qtl_sumstats_besd): the panel QC report is
+# the last step of the build, so it stands for the whole BESD set.
+for _id in REGISTRY_SMR_SELECTED:
+    resource_inputs.append(f"{resdir}/data/smr_panels/{_id}/{_id}.qc.json")
 
 # GCSC
 if config["gcsc"] == "T":

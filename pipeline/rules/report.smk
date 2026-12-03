@@ -102,6 +102,10 @@ if config["smr_expression_panel_eqtlgen"] == "T":
 if config["smr_protein_panel_rosmap"] == "T":
     myoutput.append(expand("{outdir}/results/{gwas}/smr/rosmap/{gwas}_smr_rosmap_GW.txt.gz", gwas=gwas_list_df['name'], outdir={outdir}))
 
+# Framework-built SMR panels (registry ingest.adapter qtl_sumstats_besd).
+for _id in REGISTRY_SMR_SELECTED:
+    myoutput.append(expand("{outdir}/results/{gwas}/checks/registry_smr_{id}_all_chr.done", gwas=gwas_list_df['name'], id=_id, outdir={outdir}))
+
 if config["twas_gsea_drugtargetor"] == "T":
     myoutput.append(expand("{outdir}/results/{gwas}/checks/format_twas_gsea_drugtargetor_results_all_panel.done", gwas=gwas_list_df['name'], outdir={outdir}))
     # Per-gene evidence for the Shiny drill-down (rides the TWAS-GSEA DrugTargetor toggle).

@@ -253,6 +253,11 @@ smr_expression_panel_metabrain_hippocampus: F
 smr_expression_panel_metabrain_spinalcord: F
 smr_expression_panel_eqtlgen: F
 
+# SMR panels built by the panel framework from QTL summary statistics (registry
+# ingest.adapter qtl_sumstats_besd; panels/registry.yaml). Non-EUR: HEIDI is
+# reported only for an ancestry-matched GWAS.
+smr_panel_sabr_blood_afr: F
+
 # Run PWAS using FUSION using below panels
 pwas_panel_rosmap: F
 pwas_panel_banner: F

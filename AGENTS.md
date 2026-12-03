@@ -35,4 +35,6 @@ dataset. (`CLAUDE.md` holds the generic coding guidelines and points here.)
   = a registry entry with an `ingest` block + a `config.yaml` flag — no hard-coded panel lists, N
   tables, dense-set tuples, or HERV-id special-cases anywhere. Set `ancestry` and `ld_density`
   correctly; the framework handles download/checksum/split/QC, LD routing, and the per-panel
-  `panel_ancestry`/`ancestry_match` outputs. See CONTRIBUTING.md "Adding a QTL panel".
+  `panel_ancestry`/`ancestry_match` outputs. An SMR panel built from QTL summary statistics is
+  likewise registry-only (`adapter: qtl_sumstats_besd` + an `ingest.qtl` block); never keep or expose
+  the source QTL data beyond the build. See CONTRIBUTING.md "Adding a QTL panel".

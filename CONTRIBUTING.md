@@ -143,11 +143,76 @@ pipeline writes `panel_ancestry` + `ancestry_match` onto every result row (one f
 — its COLOC/HEIDI are suppressed and it can never be high-confidence; a matched panel is eligible under
 the normal criteria. You don't write any of this; just set `ancestry` correctly.
 
-**6. Format adapters are the extension point.** Only `fusion` is implemented. A new source format
-(e.g. PredictDB→FUSION, or eQTL/pQTL sumstats→SMR BESD) is a new script under `scripts/adapters/`
-presenting the same CLI contract as `fusion_adapter.R` (`--panel_dir --panel --feature_type --id_type
-…` → writes the canonical panel), plus an `adapter:` value in the registry vocabulary. Don't add a
-bespoke per-dataset script.
+**6. Format adapters are the extension point.** Two are implemented: `fusion` (pre-built FUSION
+weights, above) and `qtl_sumstats_besd` (QTL summary statistics → SMR BESD, below). A new source format
+(e.g. PredictDB→FUSION) is a new script under `scripts/adapters/` driven by the registry entry, plus an
+`adapter:` value in the registry vocabulary. Don't add a bespoke per-dataset script.
+
+**6a. SMR panels from QTL summary statistics (`adapter: qtl_sumstats_besd`).** For a cis-QTL release
+published as full summary statistics (every tested SNP–gene pair), give the entry `analysis: [SMR]` and
+an `ingest.qtl` block. Every dataset-specific choice is a registry field; the adapter has no
+per-dataset code:
+
+| `ingest.qtl` field | Meaning |
+|---|---|
+| `files` | List of `{url, md5}`. A `{chr}` in a url expands to chromosomes 1–22; such per-chromosome files take their md5s from `md5_manifest`. Files may hold any chromosomes in any order: they are split by `columns.chr`. |
+| `md5_manifest` | Optional `{url, md5}`: an `md5sum`-style list (keyed by file name) for files without a pinned md5. Its own md5 is pinned. |
+| `columns` | Source column names. Required: `chr`, `pos`, `effect_allele`, `probe`, `beta`, `se`, `p`. Exactly one of `other_allele` or `alleles` (+ `alleles_sep`, both alleles in one column). Optional: `eaf`, `maf` (folded), `sample_size` (per-row N). A `chr` prefix is stripped; non-autosomal rows are dropped. |
+| `freq` | Effect-allele frequency written to the BESD: `column` (the dataset's `eaf`), `reference` (the 1KG+HGDP frequency for the panel's `ancestry`), `maf_oriented_by_ref` (the folded `maf`, assigned to the allele its reference frequency is closer to), or `none`. A frequency of exactly 0/1 is written as NA (SMR rejects it). |
+| `n_filter` | Optional `{min_fraction_of_max: x}`: drop SNP–gene pairs whose `columns.sample_size` is < x × the entry's `sample_size` (set `sample_size` to the full meta-analysis N). For meta-analyses where some SNPs were not tested in every cohort. |
+| `id_mapping` | `pos_alleles`: match (chr, position in `genome_build`, alleles in either orientation) to the reference and use its rsID, the ID the LD reference and GWAS use. No liftover is needed; both builds are in the reference. Unmatched variants (absent from the LD reference, so unusable by SMR), strand-ambiguous SNPs, indels, strand-flip-only matches and duplicated rsIDs are dropped and counted. |
+| `probe_annotation` | `{source: gencode, version: <N>, gtf_md5: <md5 of gencode.v<N>.annotation.gtf.gz>}`. Use the GENCODE release the dataset was quantified with. Gives the `.epi` chromosome, TSS (start on +, end on −), symbol and strand, matched on the version-less Ensembl id. |
+| `egenes` | `{url, md5, gene_col, q_col}`: the dataset's gene-level (top-effect) table, used only for the QC eGene count (q < 0.05). |
+
+All tested genes are included; SMR itself tests only probes with a cis-QTL at p < 5e-8. The framework
+(`rules/panel_ingest.smk`) downloads and checksums the files (`scripts/adapters/qtl_fetch.py`), builds
+one BESD per chromosome (`scripts/adapters/qtl_sumstats_besd.R` → `smr --qfile --make-besd`) into
+`{resdir}/data/smr_panels/<id>/`, and writes `<id>.qc.json` (`scripts/panel_qc_smr.R`). The QC report
+covers: probes, eGenes, variants and % in the ancestry-matched LD reference, % of eGene top SNPs in the
+reference, allele orientation, frequency discordance, and N-filter removals. **Raw downloads and
+intermediates are deleted once used; only the BESD stays in `resdir`.** Respect the data terms: never
+commit or mirror source QTL data. `rules/smr.smk` (`run_registry_smr`) runs the panel against the
+GWAS-population LD reference, relaxing SMR's frequency abort (`--diff-freq-prop 1`) for a non-EUR GWAS or
+an ancestry-mismatched panel. `read_smr_exp` packages it under `display_name`. Add the `config_flag` to
+`config.yaml` (default `F`).
+
+Worked example: the SABR whole-blood panel (AFR; fastQTL nominal output, folded MAF only):
+```yaml
+- id: sabr_blood_afr
+  display_name: Whole Blood (SABR, AFR)
+  analysis: [SMR]
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Whole blood
+  ancestry: AFR
+  sample_size: 614
+  genome_build: GRCh38
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  ingest:
+    adapter: qtl_sumstats_besd
+    config_flag: smr_panel_sabr_blood_afr
+    qtl:
+      files:
+      - {url: "https://zenodo.org/records/15334125/files/SABR_eQTL_allpairs.txt.bgz?download=1",
+         md5: ed2934aacd66a65b4dc41b26d16ba396}
+      columns: {chr: "#locus_contig", pos: locus_position, effect_allele: allele_alt,
+                other_allele: allele_ref, probe: gene_id, beta: slope, se: slope_se,
+                p: pval_nominal, maf: maf}
+      freq: reference            # source has folded MAF only
+      id_mapping: pos_alleles
+      probe_annotation: {source: gencode, version: 34, gtf_md5: 53901912df1002aae5a173cb505399d7}
+      egenes: {url: "https://zenodo.org/records/15334125/files/SABR_eQTL_genes.txt.gz?download=1",
+               md5: 8d75c93fa3f916ee72073260d0a919e7, gene_col: gene_id, q_col: qval}
+  source: {url: "https://zenodo.org/records/15334125", doi: 10.5281/zenodo.15334125}
+  ...                            # training_population, citation, licence, panel_version, date_added
+```
+A meta-analysed source with per-chromosome files, its own EAF and per-SNP N (MetaBrain-style) uses
+instead e.g.
+`files: [{url: "https://…/release-cortex-AFR-chr{chr}.txt.gz"}]`, `md5_manifest: {url: …, md5: …}`,
+`columns: {…, alleles: SNPAlleles, alleles_sep: "/", eaf: SNPEffectAlleleFreq, sample_size: MetaPN}`,
+`freq: column` and `n_filter: {min_fraction_of_max: 0.5}`. Never use a bare key `n` (or `y`/`yes`/`no`/
+`on`/`off`): the R YAML reader turns it into a boolean.
 
 **7. Tests.** `python3 tests/test_panel_registry.py` (schema validation). Then a chr22 run with your
 panel selected, e.g. `snakemake <bundle target> --configfile tests/config_test.yaml --use-conda -c1`,

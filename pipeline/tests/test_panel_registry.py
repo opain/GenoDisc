@@ -43,13 +43,15 @@ def test_real_registry_loads():
     reg = pr.load_registry(REGISTRY)
     assert len(reg) >= 60, f"expected the full panel set, got {len(reg)}"
     # Invariants the pipeline wiring relies on.
-    assert set(pr.dense_fusion_ids(reg)) == {"psychencode", "CMC.BRAIN.HERV"}, \
+    assert set(pr.dense_fusion_ids(reg)) == {"psychencode", "CMC.BRAIN.HERV",
+                                             "CMC.BRAIN.HERV.AFR", "CMC.BRAIN.RNASEQ.AFR"}, \
         pr.dense_fusion_ids(reg)
     non_gene = [e["id"] for e in pr.panels_for_analysis(reg, "TWAS")
                 if not e.get("gene_based_downstream", True)]
-    assert set(non_gene) == {"CMC.BRAIN.RNASEQ_SPLICING", "CMC.BRAIN.HERV"}, non_gene
-    # Every existing panel is EUR at migration time.
-    assert {e["ancestry"] for e in reg} == {"EUR"}, {e["ancestry"] for e in reg}
+    assert set(non_gene) == {"CMC.BRAIN.RNASEQ_SPLICING", "CMC.BRAIN.HERV",
+                             "CMC.BRAIN.HERV.AFR"}, non_gene
+    # Every legacy (non-framework-ingested) panel is EUR.
+    assert {e["ancestry"] for e in reg if not e.get("ingest")} == {"EUR"}
     # ids unique; manifest subset round-trips.
     assert len({e["id"] for e in reg}) == len(reg)
     assert all("sample_size" in m for m in pr.manifest_entries(reg))
@@ -115,7 +117,7 @@ def test_accepts_valid_ingest_block():
     path = _write_tmp(reg)
     try:
         loaded = pr.load_registry(path)
-        assert len(pr.adapter_panels(loaded)) == 1
+        assert reg[0]["id"] in {e["id"] for e in pr.adapter_panels(loaded)}
     finally:
         os.unlink(path)
 
@@ -130,6 +132,77 @@ def test_rejects_ingest_missing_config_flag():
     reg = yaml.safe_load(open(REGISTRY))
     reg[0]["ingest"] = {"adapter": "fusion"}
     _expect_error(reg, "ingest missing required")
+
+
+# --- ingest.qtl (adapter qtl_sumstats_besd) -----------------------------------
+def _qtl_entry(reg):
+    return next(e for e in reg if e["id"] == "sabr_blood_afr")
+
+
+def _expect_qtl_error(mutate, needle):
+    reg = yaml.safe_load(open(REGISTRY))
+    mutate(_qtl_entry(reg))
+    _expect_error(reg, needle)
+
+
+def test_smr_adapter_panel_loads():
+    reg = pr.load_registry(REGISTRY)
+    assert "sabr_blood_afr" in {e["id"] for e in pr.smr_adapter_panels(reg)}
+    assert pr.gencode_versions(reg)[34] == "53901912df1002aae5a173cb505399d7"
+
+
+def test_qtl_requires_block_and_smr():
+    _expect_qtl_error(lambda e: e["ingest"].pop("qtl"), "requires an ingest.qtl block")
+    _expect_qtl_error(lambda e: e.update(analysis=["TWAS"], ld_density="hm3"), "must include SMR")
+
+
+def test_qtl_rejects_unknown_and_missing():
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"].__setitem__("bogus", 1), "unknown field")
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"].pop("egenes"), "missing required")
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"]["columns"].pop("se"), "columns missing required")
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"]["columns"].__setitem__("n", "N"), "unknown columns")
+
+
+def test_qtl_other_allele_xor_alleles():
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"]["columns"].pop("other_allele"), "exactly one of")
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"]["columns"].__setitem__("alleles", "A"), "exactly one of")
+
+
+def test_qtl_freq_rules():
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"].__setitem__("freq", "guess"), "freq")
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"].__setitem__("freq", "column"), "requires columns.eaf")
+    _expect_qtl_error(lambda e: e.__setitem__("ancestry", "multi:AFR,EUR"), "single reference population")
+
+
+def test_qtl_checksums_required():
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"]["files"][0].pop("md5"), "no md5")
+    _expect_qtl_error(lambda e: e["ingest"]["qtl"]["egenes"].pop("md5"), "no md5")
+
+
+def test_qtl_n_filter_rules():
+    def needs_col(e):
+        e["ingest"]["qtl"]["n_filter"] = {"min_fraction_of_max": 0.5}
+    _expect_qtl_error(needs_col, "requires columns.sample_size")
+
+    def bad_frac(e):
+        e["ingest"]["qtl"]["columns"]["sample_size"] = "N"
+        e["ingest"]["qtl"]["n_filter"] = {"min_fraction_of_max": 1.5}
+    _expect_qtl_error(bad_frac, "(0, 1]")
+
+
+def test_qtl_block_only_for_its_adapter():
+    reg = yaml.safe_load(open(REGISTRY))
+    fus = next(e for e in reg if (e.get("ingest") or {}).get("adapter") == "fusion")
+    fus["ingest"]["qtl"] = _qtl_entry(reg)["ingest"]["qtl"]
+    _expect_error(reg, "only valid with adapter qtl_sumstats_besd")
+
+
+def test_ancestry_match_mirrors_r():
+    assert pr.ancestry_match("AFR", "AFR") == "match"
+    assert pr.ancestry_match("eur", "AFR") == "mismatch"
+    assert pr.ancestry_match("EAS", "multi:EUR,EAS") == "match"
+    assert pr.ancestry_match("AFR", "multi:EUR,EAS") == "mismatch"
+    assert pr.ancestry_match("", "AFR") == "unknown"
 
 
 if __name__ == "__main__":
