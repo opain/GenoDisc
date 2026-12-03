@@ -207,8 +207,8 @@ Worked example: the SABR whole-blood panel (AFR; fastQTL nominal output, folded 
   source: {url: "https://zenodo.org/records/15334125", doi: 10.5281/zenodo.15334125}
   ...                            # training_population, citation, licence, panel_version, date_added
 ```
-A meta-analysed source with per-chromosome files, its own EAF and per-SNP N (MetaBrain-style) uses
-instead e.g.
+A meta-analysed source with per-chromosome files, its own EAF and per-SNP N (see `metabrain_cortex_afr`
+in `panels/registry.yaml`; `metabrain_cortex_eas` is the same without the N filter) uses instead e.g.
 `files: [{url: "https://…/release-cortex-AFR-chr{chr}.txt.gz"}]`, `md5_manifest: {url: …, md5: …}`,
 `columns: {…, alleles: SNPAlleles, alleles_sep: "/", eaf: SNPEffectAlleleFreq, sample_size: MetaPN}`,
 `freq: column` and `n_filter: {min_fraction_of_max: 0.5}`. Never use a bare key `n` (or `y`/`yes`/`no`/

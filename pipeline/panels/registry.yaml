@@ -1550,3 +1550,119 @@
     pair). The source gives folded MAF only, so the .esi frequency is the 1KG+HGDP AFR reference
     frequency of the effect (alt) allele (freq: reference). All tested genes are included; SMR
     itself tests only probes with a cis-eQTL at p < 5e-8.'
+- id: metabrain_cortex_afr
+  display_name: Brain - Cortex (MetaBrain, AFR)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - cortex
+  ancestry: AFR
+  training_population: 'Admixed African American (likely): post-mortem cortex donors from US brain banks, meta-analysis of CMC (N=86), LIBD_1M (N=168) and LIBD_h650 (N=65) per DatasetSampleSizes; NABEC not included'
+  sample_size: 319
+  platform: null
+  genome_build: GRCh38
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  ingest:
+    adapter: qtl_sumstats_besd
+    config_flag: smr_panel_metabrain_cortex_afr
+    qtl:
+      files:
+      - url: https://download.metabrain.nl/2021-07-23-release/2021-07-23-cortex-AFR-40PCs-chr{chr}.txt.gz
+      md5_manifest:
+        url: https://download.metabrain.nl/2021-07-23-release/md5sums.txt
+        md5: 3b7df660274f0668693736e8aac510f9
+      columns:
+        chr: SNPChr
+        pos: SNPPos
+        effect_allele: SNPEffectAllele
+        alleles: SNPAlleles
+        alleles_sep: /
+        probe: Gene
+        beta: MetaBeta
+        se: MetaSE
+        p: MetaP
+        eaf: SNPEffectAlleleFreq
+        sample_size: MetaPN
+      freq: column
+      n_filter:
+        min_fraction_of_max: 0.5
+      id_mapping: pos_alleles
+      probe_annotation:
+        source: gencode
+        version: 32
+        gtf_md5: 6e5ca615187dfe3775a98e406fed69e4
+      egenes:
+        url: https://download.metabrain.nl/2021-07-23-release/2021-07-23-cortex-AFR-40PCs-TopEffects.txt.gz
+        gene_col: Gene
+        q_col: qval
+  source:
+    url: https://download.metabrain.nl/files.html
+  citation: de Klein N, et al. (2023) Brain expression quantitative trait locus and network analyses
+    reveal downstream effects and putative drivers for brain-related diseases. Nat Genet 55:377-388.
+    doi:10.1038/s41588-023-01300-6
+  licence: 'Research/educational use only; no redistribution: "These data are provided on an AS-IS
+    and AS-AVAILABLE basis for scientific research and educational use only" and "MetaBrain results
+    cannot be re-distributed for any purpose." (download.metabrain.nl terms of use). Built from source
+    at build time; never mirrored or exposed.'
+  panel_version: 1
+  date_added: '2026-12-02'
+  notes: 'MetaBrain 2021-07-23 release, cortex-AFR-40PCs full cis-eQTL summary statistics (primary eQTLs only; GRCh38, GENCODE v32), built into an SMR BESD by the qtl_sumstats_besd adapter. Per-SNP N (MetaPN) varies 151-319 because not every SNP was tested in every dataset; pairs with N < 0.5 x 319 (SNPs missing from the largest dataset, LIBD_1M) are dropped. MetaBeta/MetaSE are derived by MetaBrain from the Z-score and effect-allele frequency. All tested genes included.'
+- id: metabrain_cortex_eas
+  display_name: Brain - Cortex (MetaBrain, EAS)
+  analysis:
+  - SMR
+  qtl_type: eQTL
+  feature_type: gene
+  tissue: Brain - cortex
+  ancestry: EAS
+  training_population: 'East Asian genetic ancestry: post-mortem cortex RNA-seq samples from public studies compiled by MetaBrain from the European Nucleotide Archive (single ENA dataset, N=208 per DatasetSampleSizes)'
+  sample_size: 208
+  platform: null
+  genome_build: GRCh38
+  id_type: ensembl_gene
+  fdr_group: smr_gene
+  ingest:
+    adapter: qtl_sumstats_besd
+    config_flag: smr_panel_metabrain_cortex_eas
+    qtl:
+      files:
+      - url: https://download.metabrain.nl/2021-07-23-release/2021-07-23-cortex-EAS-30PCs-chr{chr}.txt.gz
+      md5_manifest:
+        url: https://download.metabrain.nl/2021-07-23-release/md5sums.txt
+        md5: 3b7df660274f0668693736e8aac510f9
+      columns:
+        chr: SNPChr
+        pos: SNPPos
+        effect_allele: SNPEffectAllele
+        alleles: SNPAlleles
+        alleles_sep: /
+        probe: Gene
+        beta: MetaBeta
+        se: MetaSE
+        p: MetaP
+        eaf: SNPEffectAlleleFreq
+        sample_size: MetaPN
+      freq: column
+      id_mapping: pos_alleles
+      probe_annotation:
+        source: gencode
+        version: 32
+        gtf_md5: 6e5ca615187dfe3775a98e406fed69e4
+      egenes:
+        url: https://download.metabrain.nl/2021-07-23-release/2021-07-23-cortex-EAS-30PCs-TopEffects.txt.gz
+        gene_col: Gene
+        q_col: qval
+  source:
+    url: https://download.metabrain.nl/files.html
+  citation: de Klein N, et al. (2023) Brain expression quantitative trait locus and network analyses
+    reveal downstream effects and putative drivers for brain-related diseases. Nat Genet 55:377-388.
+    doi:10.1038/s41588-023-01300-6
+  licence: 'Research/educational use only; no redistribution: "These data are provided on an AS-IS
+    and AS-AVAILABLE basis for scientific research and educational use only" and "MetaBrain results
+    cannot be re-distributed for any purpose." (download.metabrain.nl terms of use). Built from source
+    at build time; never mirrored or exposed.'
+  panel_version: 1
+  date_added: '2026-12-02'
+  notes: 'MetaBrain 2021-07-23 release, cortex-EAS-30PCs full cis-eQTL summary statistics (primary eQTLs only; GRCh38, GENCODE v32), built into an SMR BESD by the qtl_sumstats_besd adapter. Single dataset, so N is constant (208) and no N filter applies. Effect-allele frequencies agree less well with the 1KG+HGDP EAS reference than the AFR set (|diff| > 0.2 for ~2% of variants vs ~0.2%). Only 313 eGenes at q < 0.05. All tested genes included.'
