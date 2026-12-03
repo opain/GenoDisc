@@ -45,6 +45,7 @@ mol_table_legend <- function(which) {
       "Panel" = "Reference-panel name.",
       "Software" = "Method the panel is used with (FUSION or SMR).",
       "Type" = "Molecular feature type (expression, splicing or protein).",
+      "Ancestry" = "Genetic ancestry of the panel's reference dataset.",
       "N Individuals" = "Number of individuals in the panel's reference dataset.",
       "N Genes" = "Number of genes/features available in the panel.")
   )
@@ -409,6 +410,7 @@ mol_assoc_single_ui <- function(ns) {
 # so the config-flag visibility observer can target them consistently.
 .mol_method_tab_panels <- function(ns) list(
   tabPanel(title = "Summary", value = "summary",
+    br(),
     mol_assoc_single_ui(ns)
   ),
   tabPanel(title = "MAGMA", value = "magma",
@@ -445,7 +447,11 @@ mol_assoc_single_ui <- function(ns) {
 
 .mol_panel_info_tab <- function(ns) tabPanel(
   title = "Panel Info.", value = "panel_info",
-  p("Number of features and individuals for each reference panel used by the pipeline (bundle-level; identical for every GWAS)."),
+  br(),
+  p("Number of features and individuals for each reference panel used by the pipeline (bundle-level; identical for every GWAS). ",
+    "Training population and publication for each panel: ",
+    tags$a(href = "https://opain.github.io/GenoDisc/pipeline_technical.html#reference-panels",
+           target = "_blank", rel = "noopener", "Reference panels \u2197"), "."),
   hr(), br(),
   fluidRow(column(width = 7, dataTableOutput(ns("panel_info_table")))),
   mol_table_legend("panel"), br()
@@ -931,6 +937,25 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
     # Panel info table
     ########
 
+    # Add an Ancestry column to a block's $panels table, read from the block's
+    # result rows (PANEL + panel_ancestry, which share the panel names). Bundles
+    # from before per-panel ancestry tagging carry only European panels -> EUR;
+    # a panel absent from the results of a tagged bundle shows NA.
+    .with_panel_ancestry <- function(blk) {
+      pan <- blk$panels
+      if (is.null(pan) || nrow(pan) == 0) return(pan)
+      res <- Filter(function(x) is.data.frame(x) && "PANEL" %in% names(x), blk)
+      tagged <- Filter(function(x) "panel_ancestry" %in% names(x), res)
+      anc <- if (length(tagged) == 0) {
+        rep("EUR", nrow(pan))
+      } else {
+        m <- unique(do.call(rbind, lapply(tagged, function(x) x[, c("PANEL", "panel_ancestry")])))
+        m$panel_ancestry[match(pan$Panel, m$PANEL)]
+      }
+      pan$Ancestry <- anc
+      pan[, append(setdiff(names(pan), "Ancestry"), "Ancestry", after = match("Panel", names(pan)))]
+    }
+
     output$panel_info_table <- renderDataTable({
       req(gwas_data(), selected_gwas(), config_flags())
       cf <- config_flags()
@@ -938,23 +963,23 @@ molAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       all_panel_info <- NULL
 
       if (cf$twas) {
-        tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/exp/fusion")$panels
-        all_panel_info <- rbind(all_panel_info, tmp)
+        blk <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/exp/fusion")
+        all_panel_info <- rbind(all_panel_info, .with_panel_ancestry(blk))
       }
 
       if (cf$smr_expression) {
-        tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/exp/smr")$panels
-        all_panel_info <- rbind(all_panel_info, tmp)
+        blk <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/exp/smr")
+        all_panel_info <- rbind(all_panel_info, .with_panel_ancestry(blk))
       }
 
       if (any(cf$pwas_panel_rosmap, cf$pwas_panel_banner)) {
-        tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/protein/fusion")$panels
-        all_panel_info <- rbind(all_panel_info, tmp)
+        blk <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/protein/fusion")
+        all_panel_info <- rbind(all_panel_info, .with_panel_ancestry(blk))
       }
 
       if (cf$smr_protein_panel_rosmap) {
-        tmp <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/protein/smr")$panels
-        all_panel_info <- rbind(all_panel_info, tmp)
+        blk <- gd_read(gwas_data(), selected_gwas(), "mol_assoc/protein/smr")
+        all_panel_info <- rbind(all_panel_info, .with_panel_ancestry(blk))
       }
 
       # No TWAS/PWAS/SMR panels selected (or older bundle with no $panels) leaves
