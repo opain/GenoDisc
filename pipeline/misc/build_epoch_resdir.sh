@@ -152,6 +152,15 @@ SHARED_DATA=(
   # them via resdir; the reference-derived PRODUCTS (rosmap_smr besd) are per-epoch.
   ROSMAP_pQTL ROSMAP-PWAS Banner-PWAS
   genopred_dense_1kg_hgdp.tar.gz genopred_dense_incl_ambig_1kg_hgdp.tar.gz
+  # GENCODE gene tables (download_gencode_genes; reference-independent).
+  gencode
+  # Registry-built SMR panels (qtl_sumstats_besd). Strictly reference-DERIVED:
+  # variants are matched to the DENSE 1kg_hgdp reference (and freq: reference
+  # panels take its frequencies). Linked whole-dir like a shared entry because
+  # only dense-epoch pipeline versions ship these panels (the picker is gated on
+  # each version's registry), so the legacy epoch never reads them. A whole-dir
+  # link also means a newly built panel needs no per-epoch staging.
+  smr_panels
 )
 
 # A shared subdir that contains ONE reference-derived child: fusion_snp_weights

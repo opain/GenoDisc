@@ -221,8 +221,10 @@ and confirm the panel's rows appear with sensible `panel_ancestry`/`ancestry_mat
 
 (Legacy EUR panels — GTEx, Broad non-GTEx, PsychENCODE, fetal-brain, EUR HERV — keep their original
 download/prep rules and are migrated into the registry with `ancestry: EUR`; their results are
-unchanged. New panels should use the framework above. Note for maintainers: a newly staged panel must
-also be linked into each versioned resource-epoch dir — see the private `docs/MAINTAINER.md`.)
+unchanged. New panels should use the framework above. Note for maintainers: after building a new
+**FUSION** panel, link it into the dense resource-epoch dir (`stage_fusion_panels.sh`, run on the HPC) —
+see the private `docs/MAINTAINER.md`. SMR panels need no such step: `data/smr_panels` is linked into
+the epoch as a whole directory.)
 
 ## Testing
 The pipeline runs inside its conda environment (`pipeline/envs/main.yaml`, plus per-rule envs
