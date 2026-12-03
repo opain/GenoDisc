@@ -1006,6 +1006,8 @@ FDR-corrected separately</li>
 <li><strong>External panels</strong>: User-provided TWAS weight panels
 in FUSION format</li>
 </ul>
+<p>Sample size, training population and publication for every panel are
+listed under <a href="#reference-panels">Reference panels</a>.</p>
 <p>For each panel, the pipeline:</p>
 <ol style="list-style-type: decimal">
 <li>Runs TWAS per chromosome</li>
@@ -1032,6 +1034,10 @@ pipeline supports multiple eQTL/pQTL reference panels:</p>
 <li><strong>eQTLGen</strong>: Blood eQTL data</li>
 <li><strong>ROSMAP</strong>: Brain pQTL data</li>
 </ul>
+<p>The pipeline also includes non-European SMR panels (e.g. African
+whole blood and African / East Asian cortex); see <a
+href="#reference-panels">Reference panels</a> for every panel’s sample
+size, training population and publication.</p>
 <p>The HEIDI (Heterogeneity in Dependent Instruments) test is used to
 distinguish causal/pleiotropic associations from linkage.</p>
 <p>Results are stored in <code>{outdir}/results/{gwas}/smr/</code>.</p>
@@ -1050,6 +1056,845 @@ supports:</p>
 prediction models in place of gene expression models.</p>
 <p>Results are stored in <code>{outdir}/results/{gwas}/pwas/</code>.</p>
 <hr />
+</div>
+<div id="reference-panels" class="section level2">
+<h2>Reference panels</h2>
+<p>The QTL reference panels available for TWAS, PWAS and SMR, with the
+sample size, training population and publication for each. Where the
+ancestry of your GWAS and a panel differ, the association is still
+tested but colocalisation (COLOC) and the HEIDI test are not reported.
+The panels offered on the web platform depend on the selected pipeline
+version. This table is generated from the pipeline’s panel registry
+(<code>pipeline/panels/registry.yaml</code>).</p>
+<div id="expression-twas-fusion" class="section level3">
+<h3>Expression: TWAS (FUSION)</h3>
+<table>
+<colgroup>
+<col width="24%" />
+<col width="4%" />
+<col width="3%" />
+<col width="15%" />
+<col width="47%" />
+<col width="3%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Panel</th>
+<th align="left">Ancestry</th>
+<th align="left">N</th>
+<th align="left">Training population</th>
+<th align="left">Publication</th>
+<th align="left">Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Adipose - Subcutaneous (GTEx)</td>
+<td align="left">European</td>
+<td align="left">479</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Adipose_Subcutaneous.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Adipose - Visceral omentum (GTEx)</td>
+<td align="left">European</td>
+<td align="left">393</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Adipose_Visceral_Omentum.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Adipose (METSIM)</td>
+<td align="left">European</td>
+<td align="left">563</td>
+<td align="left">European</td>
+<td align="left">Laakso et al. (2017) J Lipid Res 58:481-493. <a
+href="https://doi.org/10.1194/jlr.O072629">doi:10.1194/jlr.O072629</a></td>
+<td align="left"><a
+href="https://data.broadinstitute.org/alkesgroup/FUSION/WGT/METSIM.ADIPOSE.RNASEQ.tar.bz2">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Adrenal gland (GTEx)</td>
+<td align="left">European</td>
+<td align="left">194</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Adrenal_Gland.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Artery - Aorta (GTEx)</td>
+<td align="left">European</td>
+<td align="left">329</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Artery_Aorta.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Artery - Coronary (GTEx)</td>
+<td align="left">European</td>
+<td align="left">175</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Artery_Coronary.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Artery - Tibial (GTEx)</td>
+<td align="left">European</td>
+<td align="left">476</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Artery_Tibial.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Blood (GTEx)</td>
+<td align="left">European</td>
+<td align="left">558</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Whole_Blood.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Blood (NTR)</td>
+<td align="left">European</td>
+<td align="left">1,247</td>
+<td align="left">European</td>
+<td align="left">Wright et al. (2014) Nat Genet 46:430-437. <a
+href="https://doi.org/10.1038/ng.2951">doi:10.1038/ng.2951</a></td>
+<td align="left"><a
+href="https://data.broadinstitute.org/alkesgroup/FUSION/WGT/NTR.BLOOD.RNAARR.tar.bz2">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Blood (YFS)</td>
+<td align="left">European</td>
+<td align="left">1,264</td>
+<td align="left">European</td>
+<td align="left">Nuotio et al. (2020) Sci Data 7:109. <a
+href="https://doi.org/10.1038/s41597-020-0448-0">doi:10.1038/s41597-020-0448-0</a></td>
+<td align="left"><a
+href="https://data.broadinstitute.org/alkesgroup/FUSION/WGT/YFS.BLOOD.RNAARR.tar.bz2">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Amygdala (GTEx)</td>
+<td align="left">European</td>
+<td align="left">119</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Amygdala.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Anterior cingulate cortex BA24 (GTEx)</td>
+<td align="left">European</td>
+<td align="left">135</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Anterior_cingulate_cortex_BA24.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Caudate basal ganglia (GTEx)</td>
+<td align="left">European</td>
+<td align="left">172</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Caudate_basal_ganglia.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Cerebellar hemisphere (GTEx)</td>
+<td align="left">European</td>
+<td align="left">157</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Cerebellar_Hemisphere.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Cerebellum (GTEx)</td>
+<td align="left">European</td>
+<td align="left">188</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Cerebellum.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Cortex (GTEx)</td>
+<td align="left">European</td>
+<td align="left">183</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Cortex.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - DLPFC - Splice (CMC)</td>
+<td align="left">European</td>
+<td align="left">452</td>
+<td align="left">European</td>
+<td align="left">Fromer et al. (2016) Nat Neurosci 19:1442-1453. <a
+href="https://doi.org/10.1038/nn.4399">doi:10.1038/nn.4399</a></td>
+<td align="left"><a
+href="https://data.broadinstitute.org/alkesgroup/FUSION/WGT/CMC.BRAIN.RNASEQ_SPLICING.tar.bz2">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - DLPFC (CMC)</td>
+<td align="left">European</td>
+<td align="left">452</td>
+<td align="left">European</td>
+<td align="left">Fromer et al. (2016) Nat Neurosci 19:1442-1453. <a
+href="https://doi.org/10.1038/nn.4399">doi:10.1038/nn.4399</a></td>
+<td align="left"><a
+href="https://data.broadinstitute.org/alkesgroup/FUSION/WGT/CMC.BRAIN.RNASEQ.tar.bz2">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - DLPFC (PsychENCODE)</td>
+<td align="left">European</td>
+<td align="left">1,387</td>
+<td align="left">European</td>
+<td align="left">Gandal et al. (2018) Science 362:eaat8127. <a
+href="https://doi.org/10.1126/science.aat8127">doi:10.1126/science.aat8127</a></td>
+<td align="left"><a
+href="http://resource.psychencode.org/Datasets/Derived/PEC_TWAS_weights.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - DLPFC HERVs (CMC)</td>
+<td align="left">European</td>
+<td align="left">563</td>
+<td align="left">European</td>
+<td align="left">Duarte RRR, Pain O, et al. (2024) Nat Commun. <a
+href="https://doi.org/10.1038/s41467-024-48153-z">doi:10.1038/s41467-024-48153-z</a></td>
+<td align="left"><a
+href="https://doi.org/10.18742/22179655">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Fetal (Bray &amp; Pain)</td>
+<td align="left">European</td>
+<td align="left">120</td>
+<td align="left">European</td>
+<td align="left">O’Brien et al. (2018) Genome Biol 19:194. <a
+href="https://doi.org/10.1186/s13059-018-1567-1">doi:10.1186/s13059-018-1567-1</a>;
+Bray &amp; Pain 2020</td>
+<td align="left"><a
+href="https://doi.org/10.6084/m9.figshare.11637036">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Frontal cortex BA9 (GTEx)</td>
+<td align="left">European</td>
+<td align="left">157</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Frontal_Cortex_BA9.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Hippocampus (GTEx)</td>
+<td align="left">European</td>
+<td align="left">150</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Hippocampus.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Hypothalamus (GTEx)</td>
+<td align="left">European</td>
+<td align="left">156</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Hypothalamus.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Nucleus accumbens basal ganglia (GTEx)</td>
+<td align="left">European</td>
+<td align="left">181</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Nucleus_accumbens_basal_ganglia.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Putamen basal ganglia (GTEx)</td>
+<td align="left">European</td>
+<td align="left">153</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Putamen_basal_ganglia.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Spinal cord cervical c-1 (GTEx)</td>
+<td align="left">European</td>
+<td align="left">115</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Spinal_cord_cervical_c-1.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Substantia nigra (GTEx)</td>
+<td align="left">European</td>
+<td align="left">100</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Brain_Substantia_nigra.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Breast - Mammary tissue (GTEx)</td>
+<td align="left">European</td>
+<td align="left">329</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Breast_Mammary_Tissue.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Cells - EBV-transformed lymphocytes (GTEx)</td>
+<td align="left">European</td>
+<td align="left">113</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Cells_EBV-transformed_lymphocytes.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Colon - Sigmoid (GTEx)</td>
+<td align="left">European</td>
+<td align="left">266</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Colon_Sigmoid.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Colon - Transverse (GTEx)</td>
+<td align="left">European</td>
+<td align="left">294</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Colon_Transverse.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Esophagus - Gastroesophageal junction (GTEx)</td>
+<td align="left">European</td>
+<td align="left">275</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Esophagus_Gastroesophageal_Junction.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Esophagus - Mucosa (GTEx)</td>
+<td align="left">European</td>
+<td align="left">411</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Esophagus_Mucosa.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Esophagus - Muscularis (GTEx)</td>
+<td align="left">European</td>
+<td align="left">385</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Esophagus_Muscularis.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Heart - Atrial appendage (GTEx)</td>
+<td align="left">European</td>
+<td align="left">316</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Heart_Atrial_Appendage.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Heart - Left ventricle (GTEx)</td>
+<td align="left">European</td>
+<td align="left">327</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Heart_Left_Ventricle.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Kidney - Cortex (GTEx)</td>
+<td align="left">European</td>
+<td align="left">65</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Kidney_Cortex.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Liver (GTEx)</td>
+<td align="left">European</td>
+<td align="left">178</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Liver.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Lung (GTEx)</td>
+<td align="left">European</td>
+<td align="left">436</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Lung.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Minor salivary gland (GTEx)</td>
+<td align="left">European</td>
+<td align="left">114</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Minor_Salivary_Gland.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Muscle - Skeletal (GTEx)</td>
+<td align="left">European</td>
+<td align="left">588</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Muscle_Skeletal.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Nerve - Tibial (GTEx)</td>
+<td align="left">European</td>
+<td align="left">438</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Nerve_Tibial.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Ovary (GTEx)</td>
+<td align="left">European</td>
+<td align="left">138</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Ovary.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Pancreas (GTEx)</td>
+<td align="left">European</td>
+<td align="left">243</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Pancreas.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Pituitary (GTEx)</td>
+<td align="left">European</td>
+<td align="left">219</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Pituitary.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Prostate (GTEx)</td>
+<td align="left">European</td>
+<td align="left">181</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Prostate.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Skin - Not sun exposed suprapubic (GTEx)</td>
+<td align="left">European</td>
+<td align="left">430</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Skin_Not_Sun_Exposed_Suprapubic.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Skin - Sun exposed lower leg (GTEx)</td>
+<td align="left">European</td>
+<td align="left">508</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Skin_Sun_Exposed_Lower_leg.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Skin - Transformed fibroblasts (GTEx)</td>
+<td align="left">European</td>
+<td align="left">403</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Cells_Cultured_fibroblasts.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Small intestine - Terminal ileum (GTEx)</td>
+<td align="left">European</td>
+<td align="left">141</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Small_Intestine_Terminal_Ileum.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Spleen (GTEx)</td>
+<td align="left">European</td>
+<td align="left">179</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Spleen.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Stomach (GTEx)</td>
+<td align="left">European</td>
+<td align="left">260</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Stomach.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Testis (GTEx)</td>
+<td align="left">European</td>
+<td align="left">272</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Testis.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Thyroid (GTEx)</td>
+<td align="left">European</td>
+<td align="left">482</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Thyroid.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Uterus (GTEx)</td>
+<td align="left">European</td>
+<td align="left">107</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Uterus.tar.gz">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Vagina (GTEx)</td>
+<td align="left">European</td>
+<td align="left">120</td>
+<td align="left">European (GTEx v8 EUR subset)</td>
+<td align="left">GTEx Consortium (2020) Science 369:1318-1330. <a
+href="https://doi.org/10.1126/science.aaz1776">doi:10.1126/science.aaz1776</a></td>
+<td align="left"><a
+href="https://s3.us-west-1.amazonaws.com/gtex.v8.fusion/EUR/GTExv8.EUR.Vagina.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - DLPFC (CMC, AFR)</td>
+<td align="left">African</td>
+<td align="left">229</td>
+<td align="left">admixed African American</td>
+<td align="left">Duarte RRR, Pain O, et al. (2024) Nat Commun. <a
+href="https://doi.org/10.1038/s41467-024-48153-z">doi:10.1038/s41467-024-48153-z</a></td>
+<td align="left"><a
+href="https://doi.org/10.18742/22179655">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - DLPFC HERVs (CMC, AFR)</td>
+<td align="left">African</td>
+<td align="left">229</td>
+<td align="left">admixed African American</td>
+<td align="left">Duarte RRR, Pain O, et al. (2024) Nat Commun. <a
+href="https://doi.org/10.1038/s41467-024-48153-z">doi:10.1038/s41467-024-48153-z</a></td>
+<td align="left"><a
+href="https://doi.org/10.18742/22179655">link</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="expression-smr" class="section level3">
+<h3>Expression: SMR</h3>
+<table>
+<colgroup>
+<col width="7%" />
+<col width="2%" />
+<col width="1%" />
+<col width="41%" />
+<col width="46%" />
+<col width="1%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Panel</th>
+<th align="left">Ancestry</th>
+<th align="left">N</th>
+<th align="left">Training population</th>
+<th align="left">Publication</th>
+<th align="left">Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Blood (eQTLGen)</td>
+<td align="left">European</td>
+<td align="left">31,684</td>
+<td align="left">European</td>
+<td align="left">Vosa et al. (2021) Nat Genet 53:1300-1310. <a
+href="https://doi.org/10.1038/s41588-021-00913-z">doi:10.1038/s41588-021-00913-z</a></td>
+<td align="left"><a href="https://www.eqtlgen.org/">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Basalganglia (MetaBrain)</td>
+<td align="left">European</td>
+<td align="left">208</td>
+<td align="left">European</td>
+<td align="left">de Klein et al. (2023) Nat Genet 55:377-388. <a
+href="https://doi.org/10.1038/s41588-023-01300-6">doi:10.1038/s41588-023-01300-6</a></td>
+<td align="left"><a href="https://www.metabrain.nl/">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Cerebellum (MetaBrain)</td>
+<td align="left">European</td>
+<td align="left">492</td>
+<td align="left">European</td>
+<td align="left">de Klein et al. (2023) Nat Genet 55:377-388. <a
+href="https://doi.org/10.1038/s41588-023-01300-6">doi:10.1038/s41588-023-01300-6</a></td>
+<td align="left"><a href="https://www.metabrain.nl/">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Cortex (MetaBrain)</td>
+<td align="left">European</td>
+<td align="left">2,683</td>
+<td align="left">European</td>
+<td align="left">de Klein et al. (2023) Nat Genet 55:377-388. <a
+href="https://doi.org/10.1038/s41588-023-01300-6">doi:10.1038/s41588-023-01300-6</a></td>
+<td align="left"><a href="https://www.metabrain.nl/">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - DLPFC (PsychENCODE)</td>
+<td align="left">European</td>
+<td align="left">1,387</td>
+<td align="left">European</td>
+<td align="left">Gandal et al. (2018) Science 362:eaat8127. <a
+href="https://doi.org/10.1126/science.aat8127">doi:10.1126/science.aat8127</a></td>
+<td align="left"><a
+href="http://resource.psychencode.org/Datasets/Derived/PEC_TWAS_weights.tar.gz">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Hippocampus (MetaBrain)</td>
+<td align="left">European</td>
+<td align="left">168</td>
+<td align="left">European</td>
+<td align="left">de Klein et al. (2023) Nat Genet 55:377-388. <a
+href="https://doi.org/10.1038/s41588-023-01300-6">doi:10.1038/s41588-023-01300-6</a></td>
+<td align="left"><a href="https://www.metabrain.nl/">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Brain - Spinalcord (MetaBrain)</td>
+<td align="left">European</td>
+<td align="left">108</td>
+<td align="left">European</td>
+<td align="left">de Klein et al. (2023) Nat Genet 55:377-388. <a
+href="https://doi.org/10.1038/s41588-023-01300-6">doi:10.1038/s41588-023-01300-6</a></td>
+<td align="left"><a href="https://www.metabrain.nl/">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Cortex (MetaBrain, AFR)</td>
+<td align="left">African</td>
+<td align="left">319</td>
+<td align="left">Admixed African American (likely): post-mortem cortex
+donors from US brain banks, meta-analysis of CMC (N=86), LIBD_1M (N=168)
+and LIBD_h650 (N=65) per DatasetSampleSizes; NABEC not included</td>
+<td align="left">de Klein N, et al. (2023) Brain expression quantitative
+trait locus and network analyses reveal downstream effects and putative
+drivers for brain-related diseases. Nat Genet 55:377-388. <a
+href="https://doi.org/10.1038/s41588-023-01300-6">doi:10.1038/s41588-023-01300-6</a></td>
+<td align="left"><a
+href="https://download.metabrain.nl/files.html">link</a></td>
+</tr>
+<tr class="odd">
+<td align="left">Whole Blood (SABR, AFR)</td>
+<td align="left">African</td>
+<td align="left">614</td>
+<td align="left">Continental Southern African: South Eastern
+Bantu-speaking Bapedi, Tsonga and Zulu participants of the AWI-Gen
+cohort (SABR resource; mid-pass WGS, imputed)</td>
+<td align="left">Castel SE, et al. (2025) A map of blood regulatory
+variation in South Africans enables GWAS interpretation. Nat Genet
+57:1628-1637. <a
+href="https://doi.org/10.1038/s41588-025-02223-0">doi:10.1038/s41588-025-02223-0</a></td>
+<td align="left"><a
+href="https://doi.org/10.5281/zenodo.15334125">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - Cortex (MetaBrain, EAS)</td>
+<td align="left">East Asian</td>
+<td align="left">208</td>
+<td align="left">East Asian genetic ancestry: post-mortem cortex RNA-seq
+samples from public studies compiled by MetaBrain from the European
+Nucleotide Archive (single ENA dataset, N=208 per
+DatasetSampleSizes)</td>
+<td align="left">de Klein N, et al. (2023) Brain expression quantitative
+trait locus and network analyses reveal downstream effects and putative
+drivers for brain-related diseases. Nat Genet 55:377-388. <a
+href="https://doi.org/10.1038/s41588-023-01300-6">doi:10.1038/s41588-023-01300-6</a></td>
+<td align="left"><a
+href="https://download.metabrain.nl/files.html">link</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="protein-pwas-fusion" class="section level3">
+<h3>Protein: PWAS (FUSION)</h3>
+<table>
+<colgroup>
+<col width="16%" />
+<col width="6%" />
+<col width="2%" />
+<col width="14%" />
+<col width="53%" />
+<col width="5%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Panel</th>
+<th align="left">Ancestry</th>
+<th align="left">N</th>
+<th align="left">Training population</th>
+<th align="left">Publication</th>
+<th align="left">Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Brain - DLPFC (Banner)</td>
+<td align="left">European</td>
+<td align="left">152</td>
+<td align="left">European</td>
+<td align="left">Wingo et al. (2021) Nat Genet 53:143-146. <a
+href="https://doi.org/10.1038/s41588-020-00773-z">doi:10.1038/s41588-020-00773-z</a></td>
+<td align="left"><a
+href="https://www.synapse.org/#!Synapse:syn23627957">link</a></td>
+</tr>
+<tr class="even">
+<td align="left">Brain - DLPFC (ROSMAP)</td>
+<td align="left">European</td>
+<td align="left">376</td>
+<td align="left">European</td>
+<td align="left">Wingo et al. (2021) Nat Genet 53:143-146. <a
+href="https://doi.org/10.1038/s41588-020-00773-z">doi:10.1038/s41588-020-00773-z</a></td>
+<td align="left"><a
+href="https://www.synapse.org/#!Synapse:syn23627957">link</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="protein-smr" class="section level3">
+<h3>Protein: SMR</h3>
+<table>
+<colgroup>
+<col width="16%" />
+<col width="6%" />
+<col width="2%" />
+<col width="14%" />
+<col width="53%" />
+<col width="5%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Panel</th>
+<th align="left">Ancestry</th>
+<th align="left">N</th>
+<th align="left">Training population</th>
+<th align="left">Publication</th>
+<th align="left">Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Brain - DLPFC (ROSMAP)</td>
+<td align="left">European</td>
+<td align="left">376</td>
+<td align="left">European</td>
+<td align="left">Wingo et al. (2021) Nat Genet 53:143-146. <a
+href="https://doi.org/10.1038/s41588-020-00773-z">doi:10.1038/s41588-020-00773-z</a></td>
+<td align="left"><a
+href="https://www.synapse.org/#!Synapse:syn23627957">link</a></td>
+</tr>
+</tbody>
+</table>
+<hr />
+</div>
 </div>
 </div>
 <div id="part-3-drug-finding-analyses" class="section level1">

@@ -256,6 +256,8 @@ Results are stored in `{outdir}/results/{gwas}/magma/`.
 - **HERV panel** (`twas_panel_herv`): Human endogenous retrovirus (retrotranscriptome) weights from brain ([Duarte, Pain et al. 2024](https://doi.org/10.18742/22179655)); HERV features are excluded from the gene-level downstream analyses and FDR-corrected separately
 - **External panels**: User-provided TWAS weight panels in FUSION format
 
+Sample size, training population and publication for every panel are listed under [Reference panels](#reference-panels).
+
 For each panel, the pipeline:
 
 1. Runs TWAS per chromosome
@@ -276,6 +278,8 @@ Results are stored in `{outdir}/results/{gwas}/twas/`.
 - **eQTLGen**: Blood eQTL data
 - **ROSMAP**: Brain pQTL data
 
+The pipeline also includes non-European SMR panels (e.g. African whole blood and African / East Asian cortex); see [Reference panels](#reference-panels) for every panel's sample size, training population and publication.
+
 The HEIDI (Heterogeneity in Dependent Instruments) test is used to distinguish causal/pleiotropic associations from linkage.
 
 Results are stored in `{outdir}/results/{gwas}/smr/`.
@@ -292,6 +296,40 @@ PWAS extends the TWAS framework to protein levels, using pQTL weights to predict
 PWAS uses the same FUSION framework as TWAS, with protein expression prediction models in place of gene expression models.
 
 Results are stored in `{outdir}/results/{gwas}/pwas/`.
+
+***
+
+## Reference panels {#reference-panels}
+
+The QTL reference panels available for TWAS, PWAS and SMR, with the sample size, training population and publication for each. Where the ancestry of your GWAS and a panel differ, the association is still tested but colocalisation (COLOC) and the HEIDI test are not reported. The panels offered on the web platform depend on the selected pipeline version. This table is generated from the pipeline's panel registry (`pipeline/panels/registry.yaml`).
+
+```{r reference-panels, eval=TRUE, echo=FALSE, results='asis'}
+reg <- yaml::read_yaml('../pipeline/panels/registry.yaml')
+pops <- c(EUR = 'European', AFR = 'African', AMR = 'Admixed American',
+          CSA = 'Central/South Asian', EAS = 'East Asian', MID = 'Middle Eastern')
+doi_link <- function(x) gsub('doi:(10\\.[^\\s;,]*[^\\s;,.])', '[doi:\\1](https://doi.org/\\1)', x, perl = TRUE)
+panel_table <- function(keep) {
+  rows <- Filter(keep, reg)
+  d <- data.frame(
+    Panel = vapply(rows, function(e) e$display_name, ''),
+    Ancestry = vapply(rows, function(e) unname(pops[e$ancestry]), ''),
+    N = vapply(rows, function(e) format(e$sample_size, big.mark = ','), ''),
+    `Training population` = vapply(rows, function(e) e$training_population, ''),
+    Publication = vapply(rows, function(e) doi_link(e$citation), ''),
+    Source = vapply(rows, function(e) {
+      u <- if (!is.null(e$source$doi)) paste0('https://doi.org/', e$source$doi) else e$source$url
+      sprintf('[link](%s)', u) }, ''),
+    check.names = FALSE)
+  d <- d[order(match(names(pops)[match(d$Ancestry, pops)], names(pops)), d$Panel), ]
+  cat(knitr::kable(d, format = 'markdown', row.names = FALSE), sep = '\n')
+  cat('\n\n')
+}
+has <- function(a, q = NULL) function(e) a %in% e$analysis && (is.null(q) || e$qtl_type %in% q)
+cat('### Expression: TWAS (FUSION)\n\n'); panel_table(has('TWAS'))
+cat('### Expression: SMR\n\n');           panel_table(has('SMR', 'eQTL'))
+cat('### Protein: PWAS (FUSION)\n\n');    panel_table(has('PWAS'))
+cat('### Protein: SMR\n\n');              panel_table(has('SMR', 'pQTL'))
+```
 
 ***
 

@@ -290,6 +290,36 @@
 {
 "page":"Technical Details",
 "url":"pipeline_technical.html",
+"heading":"Reference panels",
+"id":"reference-panels"
+},
+{
+"page":"Technical Details",
+"url":"pipeline_technical.html",
+"heading":"Expression: TWAS (FUSION)",
+"id":"expression-twas-fusion"
+},
+{
+"page":"Technical Details",
+"url":"pipeline_technical.html",
+"heading":"Expression: SMR",
+"id":"expression-smr"
+},
+{
+"page":"Technical Details",
+"url":"pipeline_technical.html",
+"heading":"Protein: PWAS (FUSION)",
+"id":"protein-pwas-fusion"
+},
+{
+"page":"Technical Details",
+"url":"pipeline_technical.html",
+"heading":"Protein: SMR",
+"id":"protein-smr"
+},
+{
+"page":"Technical Details",
+"url":"pipeline_technical.html",
 "heading":"Part 3: Drug finding analyses",
 "id":"part-3-drug-finding-analyses"
 },
@@ -308,8 +338,8 @@
 {
 "page":"Technical Details",
 "url":"pipeline_technical.html",
-"heading":"ATC-class enrichment: drug-level GLS (recommended) vs. legacy Wilcoxon",
-"id":"atc-class-enrichment-drug-level-gls-recommended-vs.-legacy-wilcoxon"
+"heading":"ATC-class enrichment: VIF-OLS, GLS, and Wilcoxon",
+"id":"atc-class-enrichment-vif-ols-gls-and-wilcoxon"
 },
 {
 "page":"Technical Details",
