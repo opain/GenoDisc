@@ -543,6 +543,16 @@ read_pwas<-function(outdir, gwas, panel){
   return(pwas_all)
 }
 
+# A reference panel's N (individuals) for the packaged panels tables, from the
+# panel registry - the single source of truth shared with the docs website and
+# the web app (sample_size, or sample_size_by_analysis[[analysis]]).
+.panel_n <- function(id, analysis) {
+  reg <- tryCatch(load_panel_registry(
+           file.path(getOption('pipeline_dir'), 'panels', 'registry.yaml')),
+           error = function(e) NULL)
+  registry_sample_size(reg, id, analysis)
+}
+
 read_fusion_protein<-function(config, gwas){
 
   outdir <- read_param(config = config, param = 'outdir', return_obj = F)
@@ -561,7 +571,7 @@ read_fusion_protein<-function(config, gwas){
       dat$panels<-rbind(dat$panels, data.frame(Type='Protein',
                                                                     Software='FUSION',
                                                                     Panel="Brain - DLPFC (ROSMAP)",
-                                                                    N_indiv=376,
+                                                                    N_indiv=.panel_n('rosmap', 'PWAS'),
                                                                     N_gene=1477))
     }
 
@@ -569,7 +579,7 @@ read_fusion_protein<-function(config, gwas){
       dat$panels<-rbind(dat$panels, data.frame(Type='Protein',
                                                                     Software='FUSION',
                                                                     Panel="Brain - DLPFC (Banner)",
-                                                                    N_indiv=152,
+                                                                    N_indiv=.panel_n('banner', 'PWAS'),
                                                                     N_gene=1148))
     }
 
@@ -644,7 +654,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                                                     Software='SMR',
                                                                     Panel="Brain - DLPFC (PsychENCODE)",
-                                                                    N_indiv=1321,
+                                                                    N_indiv=.panel_n('psychencode', 'SMR'),
                                                                     N_gene=24560))
     }
 
@@ -652,7 +662,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                                                     Software='SMR',
                                                                     Panel="Brain - Basalganglia (MetaBrain)",
-                                                                    N_indiv=574,
+                                                                    N_indiv=.panel_n('metabrain_basalganglia', 'SMR'),
                                                                     N_gene=18406))
     }
 
@@ -660,7 +670,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                                                     Software='SMR',
                                                                     Panel="Brain - Cerebellum (MetaBrain)",
-                                                                    N_indiv=723,
+                                                                    N_indiv=.panel_n('metabrain_cerebellum', 'SMR'),
                                                                     N_gene=18417))
     }
 
@@ -668,7 +678,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                                                     Software='SMR',
                                                                     Panel="Brain - Cortex (MetaBrain)",
-                                                                    N_indiv=6601,
+                                                                    N_indiv=.panel_n('metabrain_cortex', 'SMR'),
                                                                     N_gene=18414))
     }
 
@@ -676,7 +686,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                                                     Software='SMR',
                                                                     Panel="Brain - Hippocampus (MetaBrain)",
-                                                                    N_indiv=206,
+                                                                    N_indiv=.panel_n('metabrain_hippocampus', 'SMR'),
                                                                     N_gene=18406))
     }
 
@@ -684,7 +694,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                                                     Software='SMR',
                                                                     Panel="Brain - Spinalcord (MetaBrain)",
-                                                                    N_indiv=285,
+                                                                    N_indiv=.panel_n('metabrain_spinalcord', 'SMR'),
                                                                     N_gene=18417))
     }
 
@@ -692,7 +702,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                                                     Software='SMR',
                                                                     Panel="Blood (eQTLGen)",
-                                                                    N_indiv=31684,
+                                                                    N_indiv=.panel_n('eqtlgen', 'SMR'),
                                                                     N_gene=19250))
     }
 
@@ -703,7 +713,7 @@ read_smr_exp<-function(config, gwas){
       panels<-rbind(panels, data.frame(Type='Expression',
                                        Software='SMR',
                                        Panel=e$display_name,
-                                       N_indiv=e$sample_size,
+                                       N_indiv=.panel_n(e$id, 'SMR'),
                                        N_gene=n_gene))
     }
 
@@ -816,7 +826,7 @@ read_smr_protein<-function(config, gwas){
     dat$panels<-data.frame( Type='Protein',
                             Software='SMR',
                             Panel='Brain - DLPFC (ROSMAP)',
-                            N_indiv=376,
+                            N_indiv=.panel_n('rosmap', 'SMR'),
                             N_gene=7809)
 
     # Insert results

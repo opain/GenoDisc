@@ -64,6 +64,8 @@ OPTIONAL_FIELDS = (
     "split",             # declarative one-source->many-panels descriptor
     "ingest",            # declares framework-driven ingestion (adapter + select flag)
     "notes",
+    "sample_size_by_analysis",  # {analysis: N} where one entry's analyses use
+                                # different datasets (e.g. PsychENCODE TWAS vs SMR)
 )
 ALLOWED_FIELDS = set(REQUIRED_FIELDS) | set(OPTIONAL_FIELDS)
 
@@ -174,6 +176,17 @@ def _validate_entry(entry: Dict[str, Any]) -> None:
     if not isinstance(entry["sample_size"], int) or entry["sample_size"] <= 0:
         raise RegistryError(
             f"{where}: 'sample_size' must be a positive integer, got {entry['sample_size']!r}")
+    by_an = entry.get("sample_size_by_analysis")
+    if by_an is not None:
+        if not isinstance(by_an, dict) or not by_an:
+            raise RegistryError(f"{where}: 'sample_size_by_analysis' must be a non-empty mapping")
+        for a, n in by_an.items():
+            if a not in analysis:
+                raise RegistryError(
+                    f"{where}: 'sample_size_by_analysis' key {a!r} is not in this panel's analysis {analysis}")
+            if not isinstance(n, int) or n <= 0:
+                raise RegistryError(
+                    f"{where}: 'sample_size_by_analysis.{a}' must be a positive integer, got {n!r}")
     if not isinstance(entry["panel_version"], int) or entry["panel_version"] <= 0:
         raise RegistryError(f"{where}: 'panel_version' must be a positive integer")
 
@@ -374,6 +387,12 @@ def n_by_id(registry) -> Dict[str, int]:
     return {e["id"]: e["sample_size"] for e in registry}
 
 
+def sample_size_for(entry, analysis) -> int:
+    """The panel's N for one analysis: ``sample_size_by_analysis[analysis]`` when
+    given (an entry whose analyses use different datasets), else ``sample_size``."""
+    return (entry.get("sample_size_by_analysis") or {}).get(analysis, entry["sample_size"])
+
+
 def adapter_panels(registry) -> List[Dict[str, Any]]:
     """Panels ingested by the framework (have an ``ingest`` block)."""
     return [e for e in registry if e.get("ingest")]
@@ -422,8 +441,9 @@ def manifest_entries(registry) -> List[Dict[str, Any]]:
     Kept explicit (not the whole entry) so the exported contract is stable.
     """
     keys = ("id", "display_name", "analysis", "qtl_type", "feature_type", "tissue",
-            "ancestry", "training_population", "sample_size", "platform", "genome_build",
-            "id_type", "citation", "licence", "panel_version", "date_added")
+            "ancestry", "training_population", "sample_size", "sample_size_by_analysis",
+            "platform", "genome_build", "id_type", "citation", "licence", "panel_version",
+            "date_added")
     return [{k: e.get(k) for k in keys} for e in registry]
 
 

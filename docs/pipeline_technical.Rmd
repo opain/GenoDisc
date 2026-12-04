@@ -308,12 +308,14 @@ reg <- yaml::read_yaml('../pipeline/panels/registry.yaml')
 pops <- c(EUR = 'European', AFR = 'African', AMR = 'Admixed American',
           CSA = 'Central/South Asian', EAS = 'East Asian', MID = 'Middle Eastern')
 doi_link <- function(x) gsub('doi:(10\\.[^\\s;,]*[^\\s;,.])', '[doi:\\1](https://doi.org/\\1)', x, perl = TRUE)
-panel_table <- function(keep) {
+panel_table <- function(keep, analysis) {
   rows <- Filter(keep, reg)
   d <- data.frame(
     Panel = vapply(rows, function(e) e$display_name, ''),
     Ancestry = vapply(rows, function(e) unname(pops[e$ancestry]), ''),
-    N = vapply(rows, function(e) format(e$sample_size, big.mark = ','), ''),
+    N = vapply(rows, function(e) {
+      n <- e$sample_size_by_analysis[[analysis]]
+      format(if (is.null(n)) e$sample_size else n, big.mark = ',') }, ''),
     `Training population` = vapply(rows, function(e) e$training_population, ''),
     Publication = vapply(rows, function(e) doi_link(e$citation), ''),
     Source = vapply(rows, function(e) {
@@ -325,10 +327,10 @@ panel_table <- function(keep) {
   cat('\n\n')
 }
 has <- function(a, q = NULL) function(e) a %in% e$analysis && (is.null(q) || e$qtl_type %in% q)
-cat('### Expression: TWAS (FUSION)\n\n'); panel_table(has('TWAS'))
-cat('### Expression: SMR\n\n');           panel_table(has('SMR', 'eQTL'))
-cat('### Protein: PWAS (FUSION)\n\n');    panel_table(has('PWAS'))
-cat('### Protein: SMR\n\n');              panel_table(has('SMR', 'pQTL'))
+cat('### Expression: TWAS (FUSION)\n\n'); panel_table(has('TWAS'), 'TWAS')
+cat('### Expression: SMR\n\n');           panel_table(has('SMR', 'eQTL'), 'SMR')
+cat('### Protein: PWAS (FUSION)\n\n');    panel_table(has('PWAS'), 'PWAS')
+cat('### Protein: SMR\n\n');              panel_table(has('SMR', 'pQTL'), 'SMR')
 ```
 
 ***

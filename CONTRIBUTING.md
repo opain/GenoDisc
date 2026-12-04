@@ -106,7 +106,10 @@ error, no silent defaults). Required: `id`, `display_name`, `analysis` (list of 
 (`ensembl_gene`/`hgnc_symbol`/`HERV_family_cytoband`/`uniprot`), `source` (`url`, optional
 `md5`/`doi`/`archive_member`), `citation`, `licence`, `panel_version`, `date_added`. Optional:
 `platform`, `ld_density` (`dense`/`hm3` — **required** for TWAS/PWAS), `fdr_group`,
-`gene_based_downstream` (bool), `split`, `ingest`.
+`gene_based_downstream` (bool), `split`, `ingest`, `sample_size_by_analysis` (`{SMR: 1387}`: a
+different N for some of the entry's analyses when they use different datasets, e.g. PsychENCODE's
+TWAS weights vs its SMR eQTL data). `sample_size` is the N shown everywhere (results bundle, docs
+website, web-app panel picker), so it must be the N of the data the pipeline actually downloads.
 
 **2. To add a framework-ingested FUSION panel**, give the entry an `ingest` block and a `source`:
 ```yaml

@@ -1200,7 +1200,11 @@
   tissue: Brain - dorsolateral prefrontal cortex
   ancestry: EUR
   training_population: European
-  sample_size: 1387
+  # TWAS: PEC_TWAS_weights (N=1321 in every .pos row); SMR: the PsychENCODE
+  # HCP100 cis-eQTL BESD from the SMR site (n=1387, Gandal et al. 2018).
+  sample_size: 1321
+  sample_size_by_analysis:
+    SMR: 1387
   platform: null
   genome_build: GRCh37
   id_type: ensembl_gene
@@ -1334,7 +1338,9 @@
   tissue: Brain - cortex
   ancestry: EUR
   training_population: European
-  sample_size: 2683
+  # Sum of per-dataset N in the 2020-05-26 release the pipeline downloads (14
+  # EUR datasets, DatasetsNrSamples); the paper's 2,683 is a later freeze.
+  sample_size: 2743
   platform: null
   genome_build: GRCh37
   id_type: ensembl_gene

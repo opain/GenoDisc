@@ -111,6 +111,20 @@ def test_rejects_twas_without_ld_density():
     _expect_error(reg, "ld_density")
 
 
+def test_sample_size_by_analysis():
+    reg = pr.load_registry(REGISTRY)
+    pe = pr.by_id(reg)["psychencode"]
+    assert pr.sample_size_for(pe, "TWAS") == 1321
+    assert pr.sample_size_for(pe, "SMR") == 1387
+    assert pr.sample_size_for(pr.by_id(reg)["eqtlgen"], "SMR") == 31684
+    raw = yaml.safe_load(open(REGISTRY))
+    e = next(x for x in raw if x["id"] == "psychencode")
+    e["sample_size_by_analysis"] = {"PWAS": 10}
+    _expect_error(raw, "not in this panel's analysis")
+    e["sample_size_by_analysis"] = {"SMR": 0}
+    _expect_error(raw, "must be a positive integer")
+
+
 def test_accepts_valid_ingest_block():
     reg = yaml.safe_load(open(REGISTRY))
     reg[0]["ingest"] = {"adapter": "fusion", "config_flag": "twas_panel_demo"}

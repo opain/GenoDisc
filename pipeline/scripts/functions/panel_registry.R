@@ -51,11 +51,21 @@ registry_scalar_map <- function(reg, field) {
   }, character(1)), vapply(reg, function(e) e$id, character(1)))
 }
 
+# A panel's N for one analysis (mirrors panel_registry.sample_size_for):
+# sample_size_by_analysis[[analysis]] when given, else sample_size; NA for an
+# id not in the registry (or no registry).
+registry_sample_size <- function(reg, id, analysis) {
+  for (e in reg) if (identical(e$id, id))
+    return(e$sample_size_by_analysis[[analysis]] %||% e$sample_size)
+  NA_integer_
+}
+
 # The metadata subset exported into the bundle manifest (mirrors
 # panel_registry.manifest_entries in Python).
 registry_manifest_entries <- function(reg) {
   keys <- c("id", "display_name", "analysis", "qtl_type", "feature_type", "tissue",
-            "ancestry", "training_population", "sample_size", "platform", "genome_build",
-            "id_type", "citation", "licence", "panel_version", "date_added")
+            "ancestry", "training_population", "sample_size", "sample_size_by_analysis",
+            "platform", "genome_build", "id_type", "citation", "licence", "panel_version",
+            "date_added")
   lapply(reg, function(e) e[keys])
 }
