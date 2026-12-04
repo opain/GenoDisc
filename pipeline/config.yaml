@@ -180,6 +180,15 @@ twas_panel_herv: F
 twas_panel_herv_afr: F
 twas_panel_gene_afr: F
 
+# INTERNAL / EXPERIMENTAL - MWAS with the MIMOSA whole-blood DNAm models
+# (Melton et al. 2024; Zenodo 8400313; GoDMC EUR mQTL, n=27,750, 450K CpGs).
+# EUR GWAS only (non-EUR GWAS are skipped). Separate from TWAS (own rules,
+# weights and output dir: results/{gwas}/mwas/mimosa/); not in the results
+# bundle, report, web app or viewer. Requested only via its own target:
+#   snakemake mwas_mimosa_all --config mwas_mimosa=T
+# See docs/methods/mwas_mimosa.md.
+mwas_mimosa: F
+
 # Specify external TWAS panels in FUSION format
 external_weights: F
 external_weights_pos_path: []
