@@ -166,6 +166,21 @@ agreement. Unclumped HCH Bonferroni CpGs: 18/224 in the list (8%; binomial P = 4
 (P = 0.004). Observed EWAS hits for cholesterol mainly reflect lipid-level feedback (SREBF2, DHCR24, SQLE,
 LDLR, CPT1A), so modest overlap with genetically predicted methylation is expected.
 
+### Extended validation (`pipeline/misc/mwas_pms_validation/`)
+
+A fuller analysis covers 7 traits: height, BMI, body fat %, WHR, HDL, TC and glucose. It uses UKB
+(or Pulit 2019) discovery GWAS and UKB-free replication GWAS (GIANT, GLGC). The scores are compared
+against the full GS OSCA EWAS summary statistics (Smith et al. 2024, DataShare). The code and report
+(`mwas_pms_validation.Rmd`) are in git; data and outputs are kept outside git
+(`/scratch/prj/neurohackpain/GenoDisc/analyses/mwas_pms_validation`).
+
+- **Replication:** the MWAS replicates well across GWAS. cor(Z) among score CpGs is 0.3–0.75 at
+  pT 0.5 and 0.7–0.98 at pT ≤ 1e-4; height is the strongest.
+- **Agreement with observed GS methylation:** weak. Sign agreement is 50–63%, cor(Z) is 0.02–0.35,
+  and the approximate r(PMS, trait) is ≤ 0.045.
+- **Target-sample scores:** `scripts/calc_pms.R` computes PMS from observed methylation. Score files
+  were shared with Generation Scotland (AMBER collaboration, Dec 2026) for an individual-level test.
+
 ## Citation / licence
 Melton HJ, Zhang Z, Deng H, Wu L, Wu C (2024). MIMOSA: a resource consisting of
 improved methylome imputation models increases power to identify CpG
