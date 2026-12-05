@@ -236,7 +236,29 @@ process_ldsc_gencor <- function(config, gwas){
     dat$logs  <- list()
   }
 
+  dat$refs <- gencor_reference_citations(gencor_path)
+
   return(dat)
+}
+
+# Citation metadata of the reference GWAS a job used, for the viewer's rG table
+# and References tab. Read from the reference catalogue (sumstat_repo.csv) next
+# to the reference files the job's gencor_gwas_list points at. NULL when the
+# list or catalogue can't be read (the viewer then shows no citations).
+gencor_reference_citations <- function(gencor_path) {
+  if (!file.exists(gencor_path)) return(NULL)
+  lst <- tryCatch(fread(gencor_path, sep = ' ', select = c('name', 'path')), error = function(e) NULL)
+  if (is.null(lst) || nrow(lst) == 0) return(NULL)
+  cat_path <- file.path(dirname(lst$path[1]), 'sumstat_repo.csv')
+  if (!file.exists(cat_path)) return(NULL)
+  cat_dt <- tryCatch(fread(cat_path, colClasses = 'character', encoding = 'UTF-8'), error = function(e) NULL)
+  if (is.null(cat_dt)) return(NULL)
+  setnames(cat_dt, names(cat_dt)[1], 'code')
+  want <- c('code', 'short_label', 'trait_label', 'first_author', 'year', 'pmid', 'doi', 'url',
+            'n_cases', 'n_controls', 'sample_size_discovery', 'n_type', 'source')
+  for (col in setdiff(want, names(cat_dt))) cat_dt[, (col) := '']
+  refs <- cat_dt[code %in% lst$name, ..want]
+  if (nrow(refs) == 0) NULL else refs[]
 }
 
 process_ldsc_gencor_within <- function(config, gwas){

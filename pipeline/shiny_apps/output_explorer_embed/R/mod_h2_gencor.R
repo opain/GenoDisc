@@ -839,10 +839,22 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       )
     })
 
+    # Citation of each reference GWAS (bundles packaged before the refs were
+    # recorded have none: the Publication column is then omitted).
+    gencor_refs <- reactive({
+      req(gwas_data(), selected_gwas())
+      gd_read(gwas_data(), selected_gwas(), "gwas_qc")$ldsc_gencor_dat$refs
+    })
+
     output$gencor_table <- renderDataTable({
       tab <- gencor_table_filtered()
       req(tab)
       show <- tab[, .(label, rg, rg_se, rg_p, rg_p_fdr, n_snps)]
+      refs <- gencor_refs()
+      has_refs <- !is.null(refs) && nrow(refs) > 0 && "name" %in% names(tab)
+      if (has_refs) {
+        show[, publication := gd_gencor_ref_link(refs[match(tab$name, refs$code)])]
+      }
       na_callback <- JS(
         "function(row, data, displayNum, displayIndex, dataIndex) {",
         "  for (var i = 0; i < data.length; i++) {",
@@ -852,7 +864,9 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       )
       datatable(
         show, rownames = FALSE, selection = "none",
-        colnames = c("Secondary trait", "rg", "SE", "p", "FDR p", "N SNPs"),
+        colnames = c("Secondary trait", "rg", "SE", "p", "FDR p", "N SNPs",
+                     if (has_refs) "Publication"),
+        escape = if (has_refs) seq_len(ncol(show) - 1) else TRUE,
         options  = list(
           pageLength   = 25,
           order        = list(list(1, 'asc')),
@@ -1221,4 +1235,21 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
     # rG swaps content in-place), so no showTab/hideTab / auto-focus is
     # needed.
   })
+}
+
+
+# "Author et al. (Year)" linked to the DOI (else PubMed, else URL) for rows of a
+# reference-GWAS citation table (ldsc_gencor_dat$refs); "" where unknown.
+gd_gencor_ref_link <- function(refs) {
+  if (is.null(refs) || nrow(refs) == 0) return(character(0))
+  v <- function(col) { x <- refs[[col]]; if (is.null(x)) x <- rep("", nrow(refs)); x[is.na(x)] <- ""; x }
+  author <- v("first_author"); year <- v("year")
+  au <- sub(" [A-Z]{1,3}$", "", author)
+  au <- ifelse(nzchar(au) & au != author, paste(au, "et al."), au)
+  txt <- trimws(paste(au, ifelse(nzchar(year), paste0("(", year, ")"), "")))
+  url <- ifelse(nzchar(v("doi")), paste0("https://doi.org/", v("doi")),
+         ifelse(nzchar(v("pmid")), paste0("https://pubmed.ncbi.nlm.nih.gov/", v("pmid"), "/"), v("url")))
+  txt <- ifelse(nzchar(txt), txt, ifelse(nzchar(url), "link", ""))
+  txt <- htmltools::htmlEscape(txt)
+  ifelse(nzchar(url), sprintf('<a href="%s" target="_blank" rel="noopener">%s</a>', url, txt), txt)
 }

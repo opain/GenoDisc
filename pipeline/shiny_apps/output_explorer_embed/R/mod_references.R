@@ -62,7 +62,8 @@ referencesUI <- function(id) {
         uiOutput(ns("bib_download")),
         fluidRow(
           column(width = 8, tableOutput(ns("reference_table")))
-        )
+        ),
+        uiOutput(ns("gencor_refs_ui"))
       )
     )
   )
@@ -252,6 +253,37 @@ referencesServer <- function(id, gwas_data = NULL) {
         cite('AlphaMissense', 'https://github.com/google-deepmind/alphamissense', pubmed('37733863'), 'Dataset', 'Missense pathogenicity scores for credible-set coding variants'),
         cite('GENCODE', 'https://www.gencodegenes.org/', pubmed('33270111'), 'Dataset', "Protein-coding gene model (CALDERA's gene universe)")
       )
+    }, sanitize.text.function = function(x) x, rownames = FALSE)
+
+    # Reference GWAS this run tested in bivariate LDSC (union across GWAS), from
+    # the citation metadata packaged with the rG results. Hidden when none.
+    gencor_refs_all <- reactive({
+      gd <- tryCatch(gwas_data(), error = function(e) NULL)
+      if (is.null(gd)) return(NULL)
+      refs <- lapply(gwas_names(), function(g) tryCatch(
+        gd_read(gd, g, "gwas_qc")$ldsc_gencor_dat$refs, error = function(e) NULL))
+      refs <- data.table::rbindlist(Filter(Negate(is.null), refs), fill = TRUE)
+      if (nrow(refs) == 0) return(NULL)
+      refs <- unique(refs, by = "code")
+      refs[order(tolower(short_label))]
+    })
+
+    output$gencor_refs_ui <- renderUI({
+      if (is.null(gencor_refs_all())) return(NULL)
+      tagList(
+        h4("Reference GWAS used for genetic correlation"),
+        p("Cite the reference GWAS whose genetic correlations you report. ",
+          "How each was prepared: ",
+          tags$a(href = "https://opain.github.io/GenoDisc/pipeline_technical.html#reference-gwas",
+                 target = "_blank", rel = "noopener", "Reference GWAS"), "."),
+        fluidRow(column(width = 8, tableOutput(ns("gencor_refs_table"))))
+      )
+    })
+
+    output$gencor_refs_table <- renderTable({
+      refs <- gencor_refs_all(); req(refs)
+      data.frame(Trait = htmltools::htmlEscape(refs$short_label), Code = refs$code,
+                 Publication = gd_gencor_ref_link(refs), check.names = FALSE)
     }, sanitize.text.function = function(x) x, rownames = FALSE)
   })
 }

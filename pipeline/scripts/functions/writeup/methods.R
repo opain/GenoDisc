@@ -102,6 +102,24 @@ methods_sumher <- function(ctx, g, meta) {
   )
 }
 
+# "a curated set of reference GWAS", naming each with its author-year citation
+# when there are few (<= 10), else giving the count. refs = ldsc_gencor_dat$refs
+# (absent from bundles packaged before citations were recorded).
+gencor_reference_phrase <- function(refs) {
+  if (is.null(refs) || nrow(refs) == 0) return("a curated set of reference GWAS")
+  n <- nrow(refs)
+  if (n > 10) {
+    return(paste0("a curated set of ", n, " reference GWAS (listed with their publications in the ",
+                  "References tab of the results viewer)"))
+  }
+  au <- sub(" [A-Z]{1,3}$", "", refs$first_author)
+  au <- ifelse(nzchar(au) & au != refs$first_author, paste(au, "et al."), au)
+  cite <- trimws(paste0(au, ifelse(nzchar(au) & nzchar(refs$year), ", ", ""), refs$year))
+  trait <- ifelse(nzchar(refs$trait_label), refs$trait_label, refs$short_label)
+  items <- ifelse(nzchar(cite), paste0(trait, " (", cite, ")"), trait)
+  paste0(if (n == 1) "a reference GWAS of " else paste0(n, " reference GWAS: "), oxford(items))
+}
+
 methods_gencor <- function(ctx, g, meta) {
   sec    <- pluck(g, "gwas_qc", "ldsc_gencor_dat", "table")
   within <- pluck(g, "gwas_qc", "ldsc_gencor_within_dat", "table")
@@ -109,7 +127,7 @@ methods_gencor <- function(ctx, g, meta) {
   .ran(ctx, "gencor")
   tool <- writeup_tool(ctx, "ldsc_rg")
   parts <- character(0)
-  if (!is.null(sec))    parts <- c(parts, "a curated set of reference GWAS")
+  if (!is.null(sec))    parts <- c(parts, gencor_reference_phrase(pluck(g, "gwas_qc", "ldsc_gencor_dat", "refs")))
   if (!is.null(within)) parts <- c(parts, "each pair of submitted European-ancestry GWAS")
   gstr(
     "Genetic correlations were estimated using bivariate (cross-trait) ",
