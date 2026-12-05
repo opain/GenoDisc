@@ -113,8 +113,8 @@ for (i in seq_len(nrow(man))) {
     source = paste0("imported:", set_name), retired = "", replaced_by = "",
     licence = r$licence, conditions = r$conditions,
     permission_status = "pending", permission_note = "")
-  if (r$code %in% cat_dt$code) {  # re-import: keep any audit/permission fields already recorded
-    for (k in AUDIT_COLS) {
+  if (r$code %in% cat_dt$code) {  # re-import: keep audit/permission fields and a withdrawal already recorded
+    for (k in c(AUDIT_COLS, "retired")) {
       old <- cat_dt[code == r$code][[k]]
       if (nzchar(old)) set(row, j = k, value = old)
     }

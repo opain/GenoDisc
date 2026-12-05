@@ -65,6 +65,9 @@ submission picker, but their files are kept for old jobs.
 | DIAB05 | T2D_Mahajan2018 |
 | INTE03 | COG_Savage2018 |
 
+`MIG_Hautakangas2022` itself was withdrawn (`retired = T`) after the licence audit: IHGC releases these
+summary statistics only for an approved project. See `../../LICENCES.md`.
+
 These are kept beside the new imports:
 - MIGR02 and OCDI02 are different releases of the same traits.
 - BIPO04, DEPR02, URIN07 and ULCC01 are related but different phenotypes.

@@ -16,6 +16,8 @@ Each provider's terms were checked against that use.
   - `permission_status` is `not_required` for an open licence that asks only for attribution (`ok`). Otherwise it
     is `pending` until the provider answers. Then set `confirmed`, or set `retired = T` if they refuse.
   - A re-import (`import_premunged.R`) keeps these fields once they are recorded.
+- `licence` in the catalogue is a short display label, linked on the web page to `terms_url`. The full wording is in
+  `conditions` and in `licence_audit.tsv`.
 - After editing, publish the catalogue (`rebuild_secondary_gwas.Rmd`, "Catalogue") and restart the Django workers.
 
 Verdicts: `ok` means an open licence that asks only for attribution. `likely_ok` means the terms don't forbid
@@ -30,7 +32,11 @@ service.
 | ask | 7 |
 | problem | 5 |
 
-## 1. Problems: decide before prod deploy
+## 1. Problems: withdrawn
+
+All five were set to `retired = T` on 2026-12-05, with no `replaced_by`. The web app's Reference GWAS page shows
+them as "Withdrawn". Their files are kept so old jobs can still be re-run. Reinstate a code by clearing `retired`
+once the action below is done.
 
 | Code | Issue | Options |
 |---|---|---|
@@ -81,8 +87,11 @@ These terms don't forbid our use, but a short email is good practice.
 
 ## 4. Required acknowledgements
 
-These must be shown wherever the data are used: the web app's Reference GWAS page, and ideally the write-up when
-the reference is used.
+The catalogue's `acknowledgement` column holds the wording to display. The web app's Reference GWAS page lists it
+for every active reference that has one, and asks users to include it with the citation. The wording below is the
+provider's; for EAGLE and TSAICG it is our phrasing of what they ask.
+- `BFPC04`: add the UK Biobank application number to its wording once confirmed.
+- Retired codes keep their wording in the catalogue but are not listed on the page.
 
 | Codes | Wording |
 |---|---|
@@ -92,7 +101,6 @@ the reference is used.
 | `ATOP01` (EAGLE) | Acknowledge the EAGLE eczema consortium and cite Paternoster 2015 (Non-Commercial Government Licence v2); keep the provider README with the file |
 | `TS_Yu2019` (TSAICG) | The listed funding sources (see `licence_audit.tsv`) |
 | `BFPC04` (UK Biobank) | "This research has been conducted using the UK Biobank Resource under Application Number …" |
-| `COG_Savage2018`, `INTE03`, `INSO03` | Licence CC BY-NC-SA 4.0: attribution, non-commercial |
 
 ## 5. Data and metadata issues found by the audit
 
