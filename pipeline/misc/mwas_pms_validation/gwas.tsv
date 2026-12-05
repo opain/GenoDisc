@@ -1,0 +1,10 @@
+name	raw	type	label	note
+BMI_UKB	neale_21001_irnt.tsv.bgz	neale	Body mass index (UKB, Neale r2 21001_irnt)	discovery
+BODYFAT_UKB	neale_23099_irnt.tsv.bgz	neale	Body fat percentage (UKB, Neale r2 23099_irnt)	discovery
+GLUC_UKB	neale_30740_irnt.tsv.bgz	neale	Glucose (UKB, Neale r2 30740_irnt)	discovery
+HDL_UKB	neale_30760_irnt.tsv.bgz	neale	HDL cholesterol (UKB, Neale r2 30760_irnt)	discovery
+TC_UKB	neale_30690_irnt.tsv.bgz	neale	Total cholesterol (UKB, Neale r2 30690_irnt)	discovery
+WHR_PULIT	pulit2019_whr.txt.gz	pulit	Waist-hip ratio (Pulit 2019, GIANT+UKB)	discovery; includes GIANT 2015 cohorts
+BMI_GIANT	giant2015_bmi.txt.gz	giant	Body mass index (GIANT 2015, Locke)	independent of UKB; HapMap
+HDL_GLGC	glgc2013_hdl.txt.gz	glgc	HDL cholesterol (GLGC 2013)	independent of UKB; HapMap
+TC_GLGC	glgc2013_tc.txt.gz	glgc	Total cholesterol (GLGC 2013)	independent of UKB; HapMap

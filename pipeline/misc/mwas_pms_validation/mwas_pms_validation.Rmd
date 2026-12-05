@@ -1,0 +1,190 @@
+---
+title: "MIMOSA MWAS polymethylation scores: replication in independent MWAS and in observed methylation (Generation Scotland EWAS)"
+author: "GenoDisc pipeline (internal)"
+date: "2026-12-05"
+params:
+  data: "/scratch/prj/neurohackpain/GenoDisc/analyses/mwas_pms_validation"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    code_folding: hide
+    theme: flatly
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 10)
+suppressMessages({ library(data.table); library(ggplot2) })
+dd <- params$data
+mm <- fread(file.path(dd, "results/mwas_vs_mwas.tsv"))
+me <- fread(file.path(dd, "results/mwas_vs_ewas.tsv"))
+gw <- fread(file.path(dd, "results/mwas_vs_ewas_genomewide.tsv"))
+gwas <- fread("gwas.tsv")
+kab <- function(x, digits = 3, ...) knitr::kable(x, digits = digits, format.args = list(big.mark = ","), ...)
+me[, model := ifelse(grepl("basic", ewas), "basic", "20 meth PCs")]
+gw[, model := ifelse(grepl("basic", ewas), "basic", "20 meth PCs")]
+```
+
+> **Scope.** Internal analysis of the experimental `mwas_mimosa_pms` rules
+> (`docs/methods/mwas_mimosa.md`). It asks how far a polymethylation score (PMS) built from
+> MIMOSA MWAS results is likely to be useful in a target sample with **observed** blood DNA
+> methylation, with Generation Scotland (GS) as the intended target. Code: this directory;
+> data and outputs: `` `r dd` `` (not in git).
+
+# Summary {-}
+
+* **The PMS replicates very well in an independent MWAS** (genetically predicted methylation):
+  for BMI, HDL and total cholesterol, scores from UK Biobank are strongly associated with the
+  independent consortium MWAS and vice versa (score Z 14–50; correlation of MWAS Z among score
+  CpGs 0.3–0.6 at pT 0.5, rising to 0.7–0.98 at pT ≤ 1e-4).
+* **Agreement with observed methylation (GS EWAS, N ≈ 17–18k) is real but weak.** For all six
+  traits, UKB-based scores are associated with the GS EWAS in the expected direction at most pTs
+  (chromosome-block sign-flip P down to 1e-4), but sign agreement is only 50–63% and the
+  correlation between MWAS Z and EWAS Z among score CpGs is 0.02–0.04 at pT 0.5 and
+  0.03–0.35 at pT 1e-6 (highest for glucose and the lipids, lowest for BMI, body fat and WHR).
+* **Expected predictive value in GS is small.** The approximate correlation between a PMS and
+  the trait in GS (from the EWAS summary statistics; see caveats) is at most r ≈ 0.045
+  (r² ≈ 0.2%) for any trait or pT, and usually 0.01–0.04. This is likely far below what methylation predictors
+  trained on observed methylation (e.g. the GS EpiScores released with the same EWAS) achieve,
+  because most observed EWAS signal for these traits is not driven by genetic effects on
+  methylation (largely consequences of the trait, plus environment and cell composition).
+* MWAS-significant CpGs are not enriched for EWAS signal for the adiposity traits (mean EWAS
+  χ² identical), with modest enrichment for HDL, total cholesterol and WHR.
+* The PMS is therefore better viewed as a genetically anchored, causal-direction-enriched
+  methylation score than as a predictor of the trait from observed methylation. The definitive
+  test is individual-level in GS: compute the PMS from observed methylation (see
+  [Next steps](#next-steps)).
+
+# Data
+
+```{r gwas}
+summ <- rbindlist(lapply(gwas$name, function(g) {
+  s <- fread(file.path(dd, "out/results", g, "mwas/mimosa", paste0(g, "_mwas_mimosa.summary.tsv")))
+  m <- fread(file.path(dd, "out/results", g, "mwas/mimosa", paste0(g, "_mwas_mimosa.txt.gz")))
+  nf <- fread(file.path(dd, "out/results", g, "mwas/mimosa/pms", paste0(g, "_mwas_mimosa_pms.NFeat.tsv")))
+  data.table(GWAS = g, CpGs_tested = s[reason == "tested", n], Bonferroni = sum(m$MWAS_P_BONF < 0.05),
+             `clumped pT 0.05` = nf[pT == 0.05, N_CpG_clumped], `clumped pT 1e-4` = nf[pT == 1e-4, N_CpG_clumped])
+}))
+kab(merge(gwas[, .(GWAS = name, label, note)], summ, by = "GWAS", sort = FALSE))
+```
+
+* **GWAS.** Discovery: Neale lab UK Biobank round 2 (inverse-rank-normal, both sexes; INFO ≥ 0.8,
+  not low-confidence) for BMI, body fat %, glucose (random, non-fasting), HDL and total
+  cholesterol; WHR from Pulit et al. 2019 (GIANT 2015 + UKB; UKB round 2 has no WHR). Independent
+  replication GWAS without UKB: GIANT 2015 BMI (Locke) and GLGC 2013 HDL / total cholesterol.
+  These are HapMap-imputed, so only ~11.5k MIMOSA CpGs could be tested (most others have > 50% of
+  weight SNPs missing). UKB contains no GS participants; whether GS contributed to GIANT 2015 (and
+  so to the Pulit WHR GWAS) was not checked.
+* **MWAS / PMS.** GenoDisc `mwas_mimosa` + `mwas_mimosa_pms` (FUSION on the dense EUR reference;
+  IFRisk clumping r² 0.1, ±5 Mb, on MIMOSA-predicted methylation in the 665 EUR reference
+  individuals).
+* **GS EWAS.** Smith et al. 2024 (AJHG), Edinburgh DataShare
+  ([item](https://datashare.ed.ac.uk/items/c4b2f1b4-00a5-4c55-b06b-4f1ba072f636), CC BY 4.0):
+  OSCA EWAS of six metabolic traits in ~17–18k GS participants, EPIC array, 752,722 CpGs. Two
+  models: *basic* (Z = b/se; heavily inflated, λ 1.8–7.4) and *20 meth PCs* (20 methylation PCs,
+  inflation-corrected beta/se; λ 1.0–1.3). ~91% of MWAS-tested CpGs are on EPIC.
+
+# Methods
+
+For each discovery GWAS and pT, the score is the clumped CpGs with MWAS P ≤ pT, weights
+w = discovery MWAS Z; z = the same CpGs' Z in the validation data.
+
+* **Score Z** = Σ wᵢzᵢ / √(wᵀRw), R = signed correlation of predicted methylation in the EUR
+  reference (`MIMOSA.BLOOD.DNAM.CorMat.RDS`). For an MWAS validation this is the summary-level
+  association of the PMS with the trait (exact up to LD-reference error). For the EWAS it is
+  only approximate, because the correlation of observed methylation (and of EWAS Z, which also
+  share confounders) is not the predicted-methylation correlation.
+* **P_chrflip**: 10,000 sign flips of w by whole chromosome. Keeps all within-chromosome
+  correlation and does not rely on R, so it is the robust test for the EWAS (min 1e-4).
+* **cor_Z** (± leave-one-chromosome-out jackknife SE) and **sign agreement** (binomial P, which
+  ignores correlation between CpGs).
+* **r_hat**: approximate correlation between the PMS and the trait in GS,
+  Σ wᵢ(zᵢ/√N) / √(wᵀRw), with R again from predicted methylation. Observed co-methylation among
+  many CpGs is generally stronger than predicted, which would make wᵀRw larger and r smaller, so
+  treat r_hat as an optimistic order of magnitude, especially at loose pTs.
+* **Genome-wide**: correlation of MWAS Z and EWAS Z over all shared CpGs; for Bonferroni MWAS
+  CpGs, mean EWAS χ² vs all other CpGs and sign agreement.
+
+# Results
+
+## 1. Independent MWAS (predicted methylation)
+
+```{r mwas-fig, fig.height=4}
+mm[, pair := paste(discovery, "→", validation)]
+ggplot(mm, aes(pT, cor_Z, colour = pair)) + geom_line() + geom_point() + scale_x_log10() +
+  facet_wrap(~trait) + theme_bw() + labs(y = "cor(discovery Z, validation Z)", x = "pT", colour = NULL)
+```
+
+```{r mwas-tab}
+kab(mm[, .(trait, discovery, validation, pT, n_used, wRw_over_ww, Z_pms, P_chrflip, sign_agree, cor_Z)])
+```
+
+UKB → consortium uses only the ~11.5k CpGs the HapMap GWAS could test. wᵀRw/wᵀw of 2–6 at loose
+pTs shows that the clumped CpGs remain correlated (many pairs with r² < 0.1), so a score test that
+ignored R would be inflated several-fold.
+
+## 2. Observed methylation (GS EWAS)
+
+```{r ewas-fig, fig.height=7}
+me[, disc_type := ifelse(grepl("_UKB|PULIT", discovery), "UKB / Pulit discovery", "consortium (HapMap) discovery")]
+ggplot(me, aes(pT, cor_Z, colour = discovery)) + geom_line() + geom_point() +
+  geom_errorbar(aes(ymin = cor_Z - 1.96 * cor_Z_jkse, ymax = cor_Z + 1.96 * cor_Z_jkse), width = 0.05, alpha = 0.4) +
+  geom_hline(yintercept = 0, linetype = 2) + scale_x_log10() + facet_grid(model ~ trait) + theme_bw() +
+  labs(y = "cor(MWAS Z, GS EWAS Z) among score CpGs", x = "pT")
+ggplot(me, aes(pT, r_hat, colour = discovery)) + geom_line() + geom_point() + scale_x_log10() +
+  facet_grid(model ~ trait) + theme_bw() + labs(y = "approximate r(PMS, trait) in GS", x = "pT")
+```
+
+```{r ewas-tab}
+kab(me[order(trait, discovery, model, -pT), .(trait, discovery, model, pT, n_used, sign_agree, cor_Z, cor_Z_jkse,
+                                              Z_pms, P_chrflip, r_hat)])
+```
+
+## 3. Genome-wide (unclumped)
+
+```{r gw-tab}
+kab(gw[, .(discovery, model, n_shared, cor_Z_all, cor_Z_all_jkse, n_bonf, bonf_mean_chisq_ewas,
+           other_mean_chisq_ewas, bonf_sign_agree)])
+```
+
+# Interpretation for prediction in Generation Scotland
+
+* The MWAS signal is robust: an independent GWAS reproduces it closely. The weak link is between
+  *genetically predicted* and *observed* methylation–trait associations.
+* For the adiposity traits (BMI, body fat %, WHR) and HDL the GS EWAS has very large numbers of
+  associated CpGs (λ up to 7 in the basic model), yet MWAS-significant CpGs carry no more EWAS
+  signal than other CpGs (BMI, body fat) or only a little more (HDL, TC, WHR). This fits the
+  known picture that most adiposity-associated methylation is a consequence of adiposity
+  (Wahl et al. 2017), so a genetically anchored score captures a small, different part of it.
+* Agreement is consistently stronger in the 20-methylation-PC EWAS and at stricter pTs (fewer,
+  stronger mQTL-driven CpGs), and strongest for the lipid traits and glucose at pT ≤ 1e-5
+  (cor 0.2–0.35 in the 20-PC EWAS).
+* Consortium (HapMap) discovery scores add little: only ~11.5k CpGs and weaker MWAS.
+* Expected individual-level performance: r² of order 0.1% at best. Useful as a
+  genetically anchored, causal-direction-enriched exposure measure or for testing whether
+  methylation at trait-relevant genes differs as predicted, not as a trait predictor.
+
+# Next steps {#next-steps}
+
+1. **Individual-level test in GS**: compute the PMS in GS from observed (EPIC, standardised)
+   methylation for each trait and pT using the score files
+   (`out/results/<GWAS>/mwas/mimosa/pms/*.score.txt.gz`; weights = MWAS_Z), and report the
+   variance explained (incremental over covariates). Compare with (a) a PMS computed from
+   *genotype-predicted* methylation in GS (FeaturePred with MIMOSA weights) and (b) the GS EpiScores.
+   This removes the main caveat here (approximate R).
+2. Additional traits with full EWAS summary statistics (GS: e.g. Hillary 2023 incident disease,
+   Gadd 2022 proteins; other cohorts), and GWAS with UKB-free replicates.
+3. If a stronger link to observed methylation is wanted, restrict the score to CpGs with high
+   MIMOSA test R² (genetically well-predicted CpGs), and test whether agreement improves.
+
+# Reproducibility {#reproducibility}
+
+```bash
+export MPV_DATA=`r dd`
+sbatch --output=$MPV_DATA/logs/download_%j.out scripts/download.sh
+sbatch --output=$MPV_DATA/logs/run_%j.out run.sh
+Rscript -e 'rmarkdown::render("mwas_pms_validation.Rmd", output_dir = Sys.getenv("MPV_DATA"))'
+```
+
+Pipeline commit for the MWAS/PMS rules: `df89786` (dev). Run 2026-12-05.

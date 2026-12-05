@@ -1,0 +1,25 @@
+trait	type	discovery	validation	label
+BMI	mwas	BMI_UKB	BMI_GIANT	BMI_GIANT MWAS
+BMI	mwas	BMI_GIANT	BMI_UKB	BMI_UKB MWAS
+HDL	mwas	HDL_UKB	HDL_GLGC	HDL_GLGC MWAS
+HDL	mwas	HDL_GLGC	HDL_UKB	HDL_UKB MWAS
+TC	mwas	TC_UKB	TC_GLGC	TC_GLGC MWAS
+TC	mwas	TC_GLGC	TC_UKB	TC_UKB MWAS
+BMI	ewas	BMI_UKB	ewas/GS_BMI_basic.tsv.gz	GS EWAS (basic)
+BMI	ewas	BMI_UKB	ewas/GS_BMI_pcs.tsv.gz	GS EWAS (pcs)
+BODYFAT	ewas	BODYFAT_UKB	ewas/GS_BODYFAT_basic.tsv.gz	GS EWAS (basic)
+BODYFAT	ewas	BODYFAT_UKB	ewas/GS_BODYFAT_pcs.tsv.gz	GS EWAS (pcs)
+GLUC	ewas	GLUC_UKB	ewas/GS_GLUC_basic.tsv.gz	GS EWAS (basic)
+GLUC	ewas	GLUC_UKB	ewas/GS_GLUC_pcs.tsv.gz	GS EWAS (pcs)
+HDL	ewas	HDL_UKB	ewas/GS_HDL_basic.tsv.gz	GS EWAS (basic)
+HDL	ewas	HDL_UKB	ewas/GS_HDL_pcs.tsv.gz	GS EWAS (pcs)
+TC	ewas	TC_UKB	ewas/GS_TC_basic.tsv.gz	GS EWAS (basic)
+TC	ewas	TC_UKB	ewas/GS_TC_pcs.tsv.gz	GS EWAS (pcs)
+WHR	ewas	WHR_PULIT	ewas/GS_WHR_basic.tsv.gz	GS EWAS (basic)
+WHR	ewas	WHR_PULIT	ewas/GS_WHR_pcs.tsv.gz	GS EWAS (pcs)
+BMI	ewas	BMI_GIANT	ewas/GS_BMI_basic.tsv.gz	GS EWAS (basic)
+BMI	ewas	BMI_GIANT	ewas/GS_BMI_pcs.tsv.gz	GS EWAS (pcs)
+HDL	ewas	HDL_GLGC	ewas/GS_HDL_basic.tsv.gz	GS EWAS (basic)
+HDL	ewas	HDL_GLGC	ewas/GS_HDL_pcs.tsv.gz	GS EWAS (pcs)
+TC	ewas	TC_GLGC	ewas/GS_TC_basic.tsv.gz	GS EWAS (basic)
+TC	ewas	TC_GLGC	ewas/GS_TC_pcs.tsv.gz	GS EWAS (pcs)
