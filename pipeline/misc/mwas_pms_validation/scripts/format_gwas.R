@@ -4,7 +4,7 @@
 # Usage: Rscript format_gwas.R <type> <in> <out> [neale_variants.tsv.bgz | ref_bim_prefix]
 #   neale  : Neale UKB round 2 additive tsv (beta = ALT); 4th arg = variants.tsv.bgz
 #   glgc   : GLGC 2013 joint GWAS (beta = A1)
-#   giant  : GIANT 2015 BMI (beta = A1; no positions); 4th arg = plink .bim prefix (…chr)
+#   giant  : GIANT 2015 BMI / 2014 height (beta = A1; no positions); 4th arg = plink .bim prefix (…chr)
 #   pulit  : Pulit 2019 GIANT+UKB WHR (beta = Tested_Allele)
 suppressMessages(library(data.table))
 a <- commandArgs(TRUE)
@@ -26,6 +26,8 @@ x <- switch(type,
   },
   giant = {
     g <- fread(f)
+    setnames(g, c("MarkerName", "Allele1", "Allele2", "Freq.Allele1.HapMapCEU", "SE"),
+             c("SNP", "A1", "A2", "Freq1.Hapmap", "se"), skip_absent = TRUE)   # GIANT 2014 height names
     bim <- rbindlist(lapply(1:22, function(c) fread(paste0(a[4], c, ".bim"), select = c(1, 2, 4),
                                                      col.names = c("CHR", "SNP", "BP"))))
     g <- merge(g, bim[!duplicated(SNP)], by = "SNP")

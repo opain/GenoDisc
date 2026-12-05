@@ -16,12 +16,14 @@ get https://datashare.ed.ac.uk/server/api/core/bitstreams/c22d1b53-d123-477f-805
 # Neale lab UK Biobank round 2 (both sexes, inverse-rank-normal) + variant annotation (rsID, AF, INFO)
 get $N/annotations/variants.tsv.bgz neale_variants.tsv.bgz
 get $N/additive-tsvs/21001_irnt.gwas.imputed_v3.both_sexes.tsv.bgz neale_21001_irnt.tsv.bgz
+get $N/additive-tsvs/50_irnt.gwas.imputed_v3.both_sexes.tsv.bgz neale_50_irnt.tsv.bgz
 get $N/additive-tsvs/23099_irnt.gwas.imputed_v3.both_sexes.tsv.bgz neale_23099_irnt.tsv.bgz
 get $N/additive-tsvs/30690_irnt.gwas.imputed_v3.both_sexes.varorder.tsv.bgz neale_30690_irnt.tsv.bgz
 get $N/additive-tsvs/30760_irnt.gwas.imputed_v3.both_sexes.varorder.tsv.bgz neale_30760_irnt.tsv.bgz
 get $N/additive-tsvs/30740_irnt.gwas.imputed_v3.both_sexes.varorder.tsv.bgz neale_30740_irnt.tsv.bgz
 # Consortium GWAS without UK Biobank
 get https://portals.broadinstitute.org/collaboration/giant/images/1/15/SNP_gwas_mc_merge_nogc.tbl.uniq.gz giant2015_bmi.txt.gz
+get https://portals.broadinstitute.org/collaboration/giant/images/0/01/GIANT_HEIGHT_Wood_et_al_2014_publicrelease_HapMapCeuFreq.txt.gz giant2014_height.txt.gz
 get http://csg.sph.umich.edu/willer/public/lipids2013/jointGwasMc_HDL.txt.gz glgc2013_hdl.txt.gz
 get http://csg.sph.umich.edu/willer/public/lipids2013/jointGwasMc_TC.txt.gz glgc2013_tc.txt.gz
 # Pulit et al. 2019 WHR (GIANT 2015 + UKB)

@@ -35,9 +35,12 @@ gw[, model := ifelse(grepl("basic", ewas), "basic", "20 meth PCs")]
 # Summary {-}
 
 * **The PMS replicates very well in an independent MWAS** (genetically predicted methylation):
-  for BMI, HDL and total cholesterol, scores from UK Biobank are strongly associated with the
-  independent consortium MWAS and vice versa (score Z 14–50; correlation of MWAS Z among score
-  CpGs 0.3–0.6 at pT 0.5, rising to 0.7–0.98 at pT ≤ 1e-4).
+  for height, BMI, HDL and total cholesterol, scores from UK Biobank are strongly associated with
+  the independent consortium MWAS and vice versa (score Z 14–119; correlation of MWAS Z among score
+  CpGs 0.3–0.75 at pT 0.5, rising to 0.7–0.98 at pT ≤ 1e-4). Height replicates best (0.73 at
+  pT 0.5) and has by far the most MWAS-significant CpGs (6,557 Bonferroni vs ≤ 2,055 for the others).
+* **Height has no public GS EWAS**, so sections 2–3 cover only the six metabolic traits; height is
+  the open question for the individual-level test in GS (and the most likely positive control).
 * **Agreement with observed methylation (GS EWAS, N ≈ 17–18k) is real but weak.** For all six
   traits, UKB-based scores are associated with the GS EWAS in the expected direction at most pTs
   (chromosome-block sign-flip P down to 1e-4), but sign agreement is only 50–63% and the
@@ -71,9 +74,9 @@ kab(merge(gwas[, .(GWAS = name, label, note)], summ, by = "GWAS", sort = FALSE))
 
 * **GWAS.** Discovery: Neale lab UK Biobank round 2 (inverse-rank-normal, both sexes; INFO ≥ 0.8,
   not low-confidence) for BMI, body fat %, glucose (random, non-fasting), HDL and total
-  cholesterol; WHR from Pulit et al. 2019 (GIANT 2015 + UKB; UKB round 2 has no WHR). Independent
-  replication GWAS without UKB: GIANT 2015 BMI (Locke) and GLGC 2013 HDL / total cholesterol.
-  These are HapMap-imputed, so only ~11.5k MIMOSA CpGs could be tested (most others have > 50% of
+  cholesterol, plus standing height (50_irnt); WHR from Pulit et al. 2019 (GIANT 2015 + UKB; UKB round 2 has no WHR). Independent
+  replication GWAS without UKB: GIANT 2014 height (Wood), GIANT 2015 BMI (Locke) and GLGC 2013 HDL /
+  total cholesterol. These are HapMap-imputed, so only ~11.5–14k MIMOSA CpGs could be tested (most others have > 50% of
   weight SNPs missing). UKB contains no GS participants; whether GS contributed to GIANT 2015 (and
   so to the Pulit WHR GWAS) was not checked.
 * **MWAS / PMS.** GenoDisc `mwas_mimosa` + `mwas_mimosa_pms` (FUSION on the dense EUR reference;
@@ -120,7 +123,7 @@ ggplot(mm, aes(pT, cor_Z, colour = pair)) + geom_line() + geom_point() + scale_x
 kab(mm[, .(trait, discovery, validation, pT, n_used, wRw_over_ww, Z_pms, P_chrflip, sign_agree, cor_Z)])
 ```
 
-UKB → consortium uses only the ~11.5k CpGs the HapMap GWAS could test. wᵀRw/wᵀw of 2–6 at loose
+UKB → consortium uses only the ~11.5–14k CpGs the HapMap GWAS could test. wᵀRw/wᵀw of 2–6 at loose
 pTs shows that the clumped CpGs remain correlated (many pairs with r² < 0.1), so a score test that
 ignored R would be inflated several-fold.
 
@@ -169,10 +172,12 @@ kab(gw[, .(discovery, model, n_shared, cor_Z_all, cor_Z_all_jkse, n_bonf, bonf_m
 
 1. **Individual-level test in GS**: compute the PMS in GS from observed (EPIC, standardised)
    methylation for each trait and pT using the score files
-   (`out/results/<GWAS>/mwas/mimosa/pms/*.score.txt.gz`; weights = MWAS_Z), and report the
+   (`out/results/<GWAS>/mwas/mimosa/pms/*.score.txt.gz`; weights = MWAS_Z; `scripts/calc_pms.R`),
+   and report the
    variance explained (incremental over covariates). Compare with (a) a PMS computed from
    *genotype-predicted* methylation in GS (FeaturePred with MIMOSA weights) and (b) the GS EpiScores.
-   This removes the main caveat here (approximate R).
+   This removes the main caveat here (approximate R). Score files for height, BMI and the six
+   EWAS traits plus `calc_pms.R` were sent to GS (Hannah Smith, AMBER) in December 2026.
 2. Additional traits with full EWAS summary statistics (GS: e.g. Hillary 2023 incident disease,
    Gadd 2022 proteins; other cohorts), and GWAS with UKB-free replicates.
 3. If a stronger link to observed methylation is wanted, restrict the score to CpGs with high

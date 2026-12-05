@@ -18,9 +18,10 @@ Results and interpretation: `mwas_pms_validation.Rmd`.
 | `comparisons.tsv` | discovery score → validation (MWAS or GS EWAS file) |
 | `scripts/download.sh` | SLURM: downloads into `raw/` (sources + MD5SUMS) |
 | `run.sh` | SLURM driver: format GWAS + EWAS, run GenoDisc `mwas_mimosa_pms_all`, then `validate.R` (each step skipped if its output exists) |
-| `scripts/format_gwas.R` | Neale UKB r2 / GLGC 2013 / GIANT 2015 / Pulit 2019 → GenoDisc columns |
+| `scripts/format_gwas.R` | Neale UKB r2 / GLGC 2013 / GIANT 2014/2015 / Pulit 2019 → GenoDisc columns |
 | `scripts/format_gs_ewas.R` | GS OSCA EWAS → CpG CHR POS Z P N (basic and 20-methylation-PC models) |
 | `scripts/validate.R` | comparison statistics → `results/*.tsv` |
+| `scripts/calc_pms.R` | computes PMS in a target sample from observed methylation and a score file (standalone, for collaborators) |
 | `mwas_pms_validation.Rmd` | report, reads `results/*.tsv` |
 
 ## Data (not in git)
