@@ -149,3 +149,137 @@ def _mwas_mimosa_all_input(w):
 
 rule mwas_mimosa_all:
   input: _mwas_mimosa_all_input
+
+##########
+# Polymethylation score files (pT + clump) - INTERNAL / EXPERIMENTAL
+##########
+# The MIMOSA models are predicted into the EUR reference with FeaturePred, the
+# CpG-CpG correlation of predicted methylation is stored as a signed sparse
+# matrix, and each GWAS's MWAS results are p-value thresholded and clumped with
+# IFRisk (as for polytranscriptomic scores). Output: the clumped CpGs and their
+# MWAS Z, to be used as score weights. Run with:
+#   snakemake mwas_mimosa_pms_all --config mwas_mimosa=T mwas_mimosa_pms=T ...
+
+MWAS_MIMOSA_PMS = config.get('mwas_mimosa_pms', 'F')
+if MWAS_MIMOSA_PMS not in ('T', 'F'):
+    print(f"Error: mwas_mimosa_pms must be 'T' or 'F' (got {MWAS_MIMOSA_PMS!r}).")
+    sys.exit(1)
+if MWAS_MIMOSA_PMS == 'T' and MWAS_MIMOSA != 'T':
+    print("Error: mwas_mimosa_pms is 'T' but mwas_mimosa is not 'T'; the score files need the MWAS results.")
+    sys.exit(1)
+
+MIMOSA_PRED_DIR = f"{resdir}/data/predicted_methylation/{MIMOSA_PANEL}"
+MIMOSA_PRED = f"{MIMOSA_PRED_DIR}/Reference_Methylation_{MIMOSA_PANEL}.txt.gz"
+# Clumping (IFRisk): r2 0.1 between predicted CpGs within +/-5 Mb (after IFRisk's
+# +/-0.5 Mb padding of each feature), MHC reduced to its top CpG, IFRisk's pTs.
+MWAS_PMS_CLUMP_R2 = 0.1
+MWAS_PMS_COR_WINDOW = 5e6
+MWAS_PMS_PTS = "5e-1,1e-1,5e-2,1e-2,1e-3,1e-4,1e-5,1e-6"
+
+rule install_ifrisk:
+  output:
+    f"{resdir}/software/IFRisk/IFRisk.V1.0.R"
+  benchmark:
+    f"{resdir}/benchmarks/install_ifrisk.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    d=f"{resdir}/software/IFRisk"
+  log:
+    f"{resdir}/logs/install_ifrisk.log"
+  shell:
+    "(set -e; rm -rf {params.d}; git clone https://github.com/opain/Inferred-functional-risk-scoring.git {params.d}; \
+    cd {params.d}; git reset --hard bc90d07507d84cbd411133cf9271a11045121276) > {log} 2>&1"
+
+# FeaturePred is run with --all_mod T: its default model choice uses the
+# cv.performance p-value, which is NA for MIMOSA (one model per CpG file).
+rule predict_mimosa_methylation:
+  resources:
+    mem_mb=40000,
+    cpus=8,
+    runtime=720
+  input:
+    rules.install_feature_pred.output,
+    rules.install_pigz.output,
+    rules.prep_1kg.output,
+    pos=rules.prep_mimosa_weights.output
+  output:
+    pred=MIMOSA_PRED,
+    unpredicted=f"{MIMOSA_PRED_DIR}/{MIMOSA_PANEL}.unpredicted.tsv"
+  benchmark:
+    f"{resdir}/benchmarks/predict_mimosa_methylation.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir, d=MIMOSA_DIR, od=MIMOSA_PRED_DIR, panel=MIMOSA_PANEL
+  log:
+    f"{resdir}/logs/predict_mimosa_methylation.log"
+  shell:
+    "(set -e; t={params.od}/featurepred; rm -rf $t; mkdir -p $t; \
+    Rscript --vanilla {params.resdir}/software/Predicting-TWAS-features/FeaturePred.V2.0.R \
+      --PLINK_prefix_chr {params.resdir}/data/1kg_hgdp/1KG.Phase3.EUR.MAF_001.chr \
+      --weights {input.pos} --weights_dir {params.d} \
+      --ref_ld_chr {params.resdir}/data/1kg_hgdp/1KG.Phase3.EUR.MAF_001.chr \
+      --targ_pred F --save_ref_expr T --save_score F --all_mod T \
+      --plink plink --ref_maf {params.resdir}/data/1kg_hgdp/1KG.Phase3.EUR.MAF_001.chr \
+      --pigz {params.resdir}/software/pigz/pigz/pigz --memory 30000 --n_cores 8 --output $t; \
+    cat $t/FeaturePredictions.log; \
+    Rscript --vanilla {workflow.basedir}/scripts/format_mimosa_pred.R \
+      --pred $t/Reference_Expression/Reference_Expression_{params.panel}.txt.gz --pos {input.pos} \
+      --panel {params.panel} --out {output.pred} --unpredicted {output.unpredicted}; \
+    rm -rf $t) > {log} 2>&1"
+
+rule build_mimosa_cormat:
+  resources:
+    mem_mb=32000
+  input:
+    pred=MIMOSA_PRED,
+    pos=rules.prep_mimosa_weights.output
+  output:
+    f"{MIMOSA_PRED_DIR}/{MIMOSA_PANEL}.CorMat.RDS"
+  benchmark:
+    f"{resdir}/benchmarks/build_mimosa_cormat.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    cor_window=MWAS_PMS_COR_WINDOW
+  log:
+    f"{resdir}/logs/build_mimosa_cormat.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/mwas_cormat.R --pred {input.pred} --pos {input.pos} \
+    --cor_window {params.cor_window} --pad 5e5 --min_r2 0.01 --out {output} > {log} 2>&1"
+
+rule mwas_mimosa_pms:
+  resources:
+    mem_mb=16000
+  input:
+    mwas="{outdir}/results/{gwas}/mwas/mimosa/{gwas}_mwas_mimosa.txt.gz",
+    pred=MIMOSA_PRED,
+    ifrisk=rules.install_ifrisk.output
+  output:
+    "{outdir}/results/{gwas}/mwas/mimosa/pms/{gwas}_mwas_mimosa_pms.score.txt.gz",
+    "{outdir}/results/{gwas}/mwas/mimosa/pms/{gwas}_mwas_mimosa_pms.NFeat.tsv"
+  benchmark:
+    "{outdir}/benchmarks/mwas_mimosa_pms_{gwas}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    out="{outdir}/results/{gwas}/mwas/mimosa/pms/{gwas}_mwas_mimosa_pms",
+    r2=MWAS_PMS_CLUMP_R2, window=MWAS_PMS_COR_WINDOW, pts=MWAS_PMS_PTS
+  log:
+    "{outdir}/logs/mwas_mimosa_pms-{gwas}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/run_mwas_pms.R --mwas {input.mwas} --pred {input.pred} \
+    --ifrisk {input.ifrisk} --clump_r2 {params.r2} --cor_window {params.window} --pts {params.pts} \
+    --out {params.out} > {log} 2>&1"
+
+def _mwas_mimosa_pms_all_input(w):
+    if MWAS_MIMOSA_PMS != 'T':
+        raise ValueError("mwas_mimosa_pms_all requested but mwas_mimosa_pms is not 'T'; "
+                         "run with --config mwas_mimosa=T mwas_mimosa_pms=T.")
+    return (expand("{outdir}/results/{gwas}/mwas/mimosa/pms/{gwas}_mwas_mimosa_pms.score.txt.gz",
+                   outdir=outdir, gwas=gwas_list_df_eur['name'])
+            + rules.build_mimosa_cormat.output)
+
+rule mwas_mimosa_pms_all:
+  input: _mwas_mimosa_pms_all_input

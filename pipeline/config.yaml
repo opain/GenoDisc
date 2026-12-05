@@ -188,6 +188,12 @@ twas_panel_gene_afr: F
 #   snakemake mwas_mimosa_all --config mwas_mimosa=T
 # See docs/methods/mwas_mimosa.md.
 mwas_mimosa: F
+# Polymethylation score files from the MIMOSA MWAS (requires mwas_mimosa: T):
+# MIMOSA models predicted into the EUR reference (FeaturePred), signed sparse
+# correlation matrix of predicted methylation, then pT + clump with IFRisk
+# (r2 0.1, +/-5 Mb). Internal/experimental, EUR-only. Run with:
+#   snakemake mwas_mimosa_pms_all --config mwas_mimosa=T mwas_mimosa_pms=T
+mwas_mimosa_pms: F
 
 # Specify external TWAS panels in FUSION format
 external_weights: F
