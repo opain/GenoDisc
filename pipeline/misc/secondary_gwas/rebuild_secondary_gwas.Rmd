@@ -30,9 +30,21 @@ w_hm3.snplist`. Reference and query then share IUPAC coding, allele
 harmonisation, and HapMap3 restriction, and `--rg` can pair any two without
 allele-set surprises.
 
+## Two routes into the panel
+
+Each catalogue row has a `source`:
+
+- `rebuild`: re-munged from `/scratch/prj/gwas_sumstats/cleaned/` through
+  `sumstat_cleaner.R` (steps 1–3 below). This was the original panel of 49 GWAS.
+- `imported:<set>`: pre-munged LDSC files prepared elsewhere, normalised and
+  imported by `import_premunged.R`. The first set is `shared_genetics_28`
+  (`imported/shared_genetics_28/README.md`).
+
+The rebuild scripts only ever touch `rebuild` codes.
+
 ## Scope of this rebuild
 
-- Rebuild only the codes that are currently shipping as `.sumstats.gz`.
+- Rebuild only the `rebuild` codes that are currently shipping as `.sumstats.gz`.
 - Strict EUR ancestry (parentheticals stripped, then exact `eur|european`).
 - Do **not** modify anything under `/scratch/prj/gwas_sumstats/cleaned/` —
   that is the shared read-only source. Everything is read from there and
@@ -53,7 +65,12 @@ Files in this directory:
 | `submit_munge.sh`          | SLURM array wrapper around `munge_one.sh`.               |
 | `apply_source_fix.R`       | Per-code pre-processor invoked when `fixes.csv` names a fix. |
 | `fixes.csv`                | Per-code recipes to work around known source-file quirks. |
-| `validate_and_publish.R`   | Validates staging, publishes, rebuilds `sumstat_repo.csv`. |
+| `validate_and_publish.R`   | Validates staging, publishes, refreshes the rebuild rows of `sumstat_repo.csv`. |
+| `catalog_lib.R`            | Shared paths, catalogue read/write/publish and the file validator. |
+| `sumstat_repo.csv`         | **The catalogue (source of truth).** Published to `<SGWAS>/sumstat_repo.csv`. |
+| `import_premunged.R`       | Imports pre-munged LDSC files from a manifest (see "Importing pre-munged GWAS"). |
+| `imported/<set>/`          | Manifest, README (provenance) and import report of each imported set. |
+| `LICENCES.md`              | Licence / permission tracking per provider.              |
 | `targets.csv`              | Generated: driver table (code, source, N, metadata).     |
 | `targets_excluded.csv`     | Generated: codes dropped pre-munge (non-EUR / no source).|
 | `rebuild_log.csv`          | Generated: final status per input code.                  |
@@ -153,16 +170,16 @@ Rscript --vanilla ./validate_and_publish.R
    Any failure produces a `munge_failed` / `low_snp_count` / `not_hm3` row.
 2. Writes `rebuild_log.csv` (one row per input code: shipped, excluded,
    failed).
-3. Backs up the existing `sumstat_repo.csv` to
-   `sumstat_repo.csv.bak-preRebuild-<YYYYMMDD>` (unless a backup for today
-   already exists).
-4. Copies passing files into
-   `pipeline_resources/data/secondary_gwas/<code>.sumstats.gz`; removes any
-   previously-shipped `.gz` for a code that no longer ships (so downstream
-   jobs can't pick up stale data).
-5. Rebuilds `sumstat_repo.csv` with a slim schema (`code, category,
-   trait_label, short_label, ancestry, phenotype_type, n_cases, n_controls,
-   sample_size_discovery, pmid`) — only rows for currently-shipped codes.
+3. Copies passing files into
+   `pipeline_resources/data/secondary_gwas/<code>.sumstats.gz`. It removes any
+   previously shipped `.gz` of a `rebuild` code that no longer ships (so
+   downstream jobs can't pick up stale data), but never removes imported or
+   retired codes.
+4. Refreshes the slim fields (`code, category, trait_label, short_label,
+   ancestry, phenotype_type, n_cases, n_controls, sample_size_discovery,
+   pmid`) of the shipped rebuild rows in the committed `sumstat_repo.csv`.
+   Every other column and every imported row is kept. It then publishes the
+   catalogue to `<SGWAS>/sumstat_repo.csv`, keeping a dated backup.
    The grouping column is deliberately named `category` (not
    `trait_category`) because that's what the web app's picker reads
    (`modules/secondary_gwas.py`, `_build_meta: row.get('category')`); a
@@ -251,10 +268,53 @@ The pre-processed copy is written to
 3. If it's a new pattern, extend `apply_source_fix.R` with a new
    `fix == "..."` branch and document it.
 
-## Adding a new GWAS later
+## Catalogue
 
-1. Add the new code + metadata to `sumstat_repo.csv` (via the web app or by
-   hand editing the backup + re-slimming through `validate_and_publish.R`).
+`misc/secondary_gwas/sumstat_repo.csv` (committed) is the catalogue, and the
+scripts publish it to `<SGWAS>/sumstat_repo.csv`. After a hand edit, publish it with:
+
+```{bash publish-catalog, eval=FALSE}
+Rscript -e 'source("catalog_lib.R"); publish_catalog()'
+```
+
+| Column | Meaning |
+| --- | --- |
+| `code` | File stem `<code>.sumstats.gz`. Rebuild codes use the original database's `XXXXNN`; imported codes use `<TRAIT>_<FirstAuthor><Year>` so they can't collide with it |
+| `category`, `trait_label`, `short_label`, `ancestry`, `phenotype_type` | Picker grouping and labels |
+| `n_cases`, `n_controls`, `sample_size_discovery`, `n_type` | Sample size. For imported codes `sample_size_discovery` is the largest per-SNP N in the file: `n_type` = effective (binary) or total |
+| `first_author`, `year`, `pmid`, `doi`, `url` | Citation, shown in the picker, the docs catalogue and the results viewer |
+| `source` | `rebuild` or `imported:<set>` |
+| `retired`, `replaced_by` | `T` hides the code from the submission picker. The file is kept so old jobs and reruns still resolve it |
+| `licence`, `conditions`, `permission_status`, `permission_note` | See `LICENCES.md` |
+
+The web app caches the catalogue per worker, so restart the Django workers
+(dev and prod) after any change. The docs catalogue
+(`docs/pipeline_technical.Rmd`, `#reference-gwas`) is built from the committed
+copy, so re-render the docs too.
+
+## Importing pre-munged GWAS
+
+For LDSC `munge_sumstats.py` output prepared elsewhere (`SNP A1 A2 Z N`,
+`--merge-alleles w_hm3.snplist`):
+
+1. Put the files under `<SGWAS>/<set_source>/<TRAIT>/<TRAIT>.sumstats.gz`.
+2. Write `imported/<set>/manifest.tsv` with one row per GWAS (copy the columns
+   of `imported/shared_genetics_28/manifest.tsv`). Use a `replaces` column to
+   retire older codes of the same trait. Also write a README with the provenance.
+3. Dry run, then import:
+
+```{bash import, eval=FALSE}
+Rscript import_premunged.R imported/<set>/manifest.tsv <SGWAS>/<set_source> --dry-run
+Rscript import_premunged.R imported/<set>/manifest.tsv <SGWAS>/<set_source>
+```
+
+The import drops SNPs with a missing Z, then adds CHR/BP (GRCh37) from the
+1000 Genomes reference used by the rebuild. It aborts if more than 1% of SNPs
+have no position. It writes the house format and validates it as in step 3,
+then upserts the catalogue rows and publishes. It never deletes a file.
+
+## Adding a new GWAS to the rebuild panel
+
+1. Add the new code + metadata to `sumstat_repo.csv` with `source = rebuild`.
 2. Make sure `<CODE>.gz` exists under `/scratch/prj/gwas_sumstats/cleaned/`.
-3. Re-run steps 1–3 above. `build_targets.R` picks up the new code
-   automatically because it iterates the current panel dir ∪ repo rows.
+3. Re-run steps 1–3 above.

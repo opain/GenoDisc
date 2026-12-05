@@ -1,6 +1,11 @@
 #!/usr/bin/env Rscript
-# Validate staged .sumstats.gz files, publish passing ones to the live
-# secondary_gwas dir, and rebuild sumstat_repo.csv with a slim schema.
+# Validate staged .sumstats.gz files of the REBUILD panel, publish passing ones
+# to the live secondary_gwas dir, and refresh their rows in the committed
+# catalogue (misc/secondary_gwas/sumstat_repo.csv), which is then published.
+#
+# Only codes with source = rebuild are touched. Imported codes
+# (import_premunged.R) and their catalogue rows are left as they are, and the
+# files of retired codes are never removed (old jobs still reference them).
 #
 # Inputs (in this dir):
 #   targets.csv           — driver table (from build_targets.R)
@@ -9,59 +14,33 @@
 #   logs/munge-<code>.out — per-code worker log
 #
 # Outputs:
-#   rebuild_log.csv                                  — status per input code
-#   <SGWAS>/<code>.sumstats.gz                       — published files
-#   <SGWAS>/sumstat_repo.csv                         — rebuilt (slim) catalog
-#   <SGWAS>/sumstat_repo.csv.bak-preRebuild-<date>   — backup of prior CSV
+#   rebuild_log.csv                              — status per input code
+#   <SGWAS>/<code>.sumstats.gz                   — published files
+#   sumstat_repo.csv (committed) -> <SGWAS>/sumstat_repo.csv (+ dated backup)
 #
-# Validation: header must be CHR SNP BP A1 A2 Z N (same as primary GWAS's
+# Validation (catalog_lib.R validate_sumstats): header must be
+# CHR SNP BP A1 A2 Z N (same as primary GWAS's
 # .cleaned.munged.mergealleles.sumstats.gz), rows >= MIN_SNPS, all SNPs
 # subset of w_hm3.snplist.
 suppressMessages(library(data.table))
+source("/scratch/prj/neurohackpain/GenoDisc/repo/current/pipeline/misc/secondary_gwas/catalog_lib.R")
 
-MISC   <- "/scratch/prj/neurohackpain/GenoDisc/repo/current/pipeline/misc/secondary_gwas"
-SGWAS  <- "/scratch/prj/neurohackpain/GenoDisc/pipeline_resources/data/secondary_gwas"
-WHM3   <- "/scratch/prj/neurohackpain/GenoDisc/pipeline_resources/data/ldsc/w_hm3.snplist"
 # Staging lives under SGWAS (not MISC) to keep the ~10GB intermediate
 # working directory out of the repo tree.
 STAGING <- file.path(SGWAS, "staging")
-MIN_SNPS <- 500000L
-EXPECTED_HDR <- c("CHR","SNP","BP","A1","A2","Z","N")
 
 targets  <- fread(file.path(MISC, "targets.csv"))
 excluded <- fread(file.path(MISC, "targets_excluded.csv"))
-whm3     <- fread(WHM3, select = "SNP")
-whm3_set <- whm3$SNP
+whm3_set <- fread(WHM3, select = "SNP")$SNP
+catalog  <- read_catalog()
+rebuild_codes <- catalog[source %in% c("", "rebuild"), code]
+retired_codes <- catalog[retired == "T", code]
+stopifnot(all(targets$code %in% rebuild_codes))
 
 # --- Validation pass ---------------------------------------------------------
 
 validate_one <- function(code) {
-  staged <- file.path(STAGING, paste0(code, ".sumstats.gz"))
-  if (!file.exists(staged) || file.size(staged) == 0) {
-    return(list(status = "munge_failed", n_snps_out = 0L,
-                note = "staging file missing / empty"))
-  }
-  d <- tryCatch(fread(staged), error = function(e)
-    list(err = conditionMessage(e)))
-  if (is.list(d) && !is.data.table(d)) {
-    return(list(status = "munge_failed", n_snps_out = 0L,
-                note = paste0("fread: ", d$err)))
-  }
-  if (!identical(names(d), EXPECTED_HDR)) {
-    return(list(status = "munge_failed", n_snps_out = nrow(d),
-                note = paste0("bad header: ", paste(names(d), collapse = ","))))
-  }
-  n <- nrow(d)
-  if (n < MIN_SNPS) {
-    return(list(status = "low_snp_count", n_snps_out = n,
-                note = paste0("only ", n, " variants (< ", MIN_SNPS, ")")))
-  }
-  n_off <- sum(!(d$SNP %in% whm3_set))
-  if (n_off > 0L) {
-    return(list(status = "not_hm3", n_snps_out = n,
-                note = paste0(n_off, " SNPs outside w_hm3")))
-  }
-  list(status = "shipped", n_snps_out = n, note = "")
+  validate_sumstats(file.path(STAGING, paste0(code, ".sumstats.gz")), whm3_set)
 }
 
 check <- lapply(targets$code, validate_one)
@@ -98,21 +77,14 @@ if (length(shipped) == 0L) {
   stop("No codes passed validation — refusing to touch the live panel.")
 }
 
-# --- Backup old CSV, then replace files --------------------------------------
+# --- Replace files -----------------------------------------------------------
 
-old_csv <- file.path(SGWAS, "sumstat_repo.csv")
-bak_csv <- file.path(SGWAS, paste0("sumstat_repo.csv.bak-preRebuild-",
-                                   format(Sys.Date(), "%Y%m%d")))
-if (file.exists(old_csv) && !file.exists(bak_csv)) {
-  file.copy(old_csv, bak_csv)
-  cat("backed up old CSV -> ", basename(bak_csv), "\n", sep="")
-}
-
-# Copy passing staging files. Failing codes that used to ship get their
+# Copy passing staging files. Failing REBUILD codes that used to ship get their
 # stale .sumstats.gz REMOVED so downstream jobs can't pick up broken data.
+# Imported and retired codes are never removed.
 existing <- sub("\\.sumstats\\.gz$", "",
                 list.files(SGWAS, pattern = "\\.sumstats\\.gz$"))
-to_remove <- setdiff(existing, shipped)
+to_remove <- setdiff(intersect(existing, rebuild_codes), c(shipped, retired_codes))
 for (c in to_remove) {
   fn <- file.path(SGWAS, paste0(c, ".sumstats.gz"))
   if (file.exists(fn)) {
@@ -190,7 +162,18 @@ slim <- ship_meta[, .(
   sample_size_discovery,
   pmid
 )]
-setorder(slim, category, short_label, code)
-fwrite(slim, old_csv)
-cat("rebuilt ", basename(old_csv), " with ", nrow(slim), " rows / ",
-    ncol(slim), " cols\n", sep = "")
+slim[, names(slim) := lapply(.SD, function(x) fifelse(is.na(x), "", as.character(x)))]
+
+# Merge into the committed catalogue: refresh the slim fields of shipped rebuild
+# codes, keep every other column (citations, licence, retired, ...) and every
+# imported row. Rebuild rows that stopped shipping are dropped unless retired.
+keep <- catalog[!(code %in% setdiff(rebuild_codes, c(slim$code, retired_codes)))]
+new_rows <- slim[!code %in% keep$code]
+upd <- slim[code %in% keep$code]
+for (col in setdiff(names(slim), "code")) {
+  keep[upd, on = "code", (col) := get(paste0("i.", col))]
+}
+if (nrow(new_rows)) keep <- rbind(keep, new_rows[, source := "rebuild"], fill = TRUE)
+write_catalog(keep)
+publish_catalog()
+cat("refreshed ", nrow(slim), " rebuild rows; catalogue has ", nrow(keep), " rows\n", sep = "")

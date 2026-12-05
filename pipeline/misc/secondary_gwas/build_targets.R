@@ -5,17 +5,16 @@
 # shipping panel; growing the panel is out of scope.
 suppressMessages(library(data.table))
 
-SGWAS <- "/scratch/prj/neurohackpain/GenoDisc/pipeline_resources/data/secondary_gwas"
 CLEANED <- "/scratch/prj/gwas_sumstats/cleaned"
-MISC <- "/scratch/prj/neurohackpain/GenoDisc/repo/current/pipeline/misc/secondary_gwas"
+source("/scratch/prj/neurohackpain/GenoDisc/repo/current/pipeline/misc/secondary_gwas/catalog_lib.R")  # SGWAS, MISC, read_catalog()
 
-shipped <- sub("\\.sumstats\\.gz$", "",
-               list.files(SGWAS, pattern = "\\.sumstats\\.gz$"))
+# Only `rebuild` codes are re-munged here. Imported codes (import_premunged.R)
+# have no source in cleaned/ and must never enter this pipeline.
+repo <- read_catalog()
+shipped <- intersect(sub("\\.sumstats\\.gz$", "",
+                         list.files(SGWAS, pattern = "\\.sumstats\\.gz$")),
+                     repo[source %in% c("", "rebuild"), code])
 stopifnot(length(shipped) > 0)
-
-repo <- fread(file.path(SGWAS, "sumstat_repo.csv"))
-# Handle BOM-mangled first column name if present.
-setnames(repo, names(repo)[1], "code")
 
 meta <- repo[code %in% shipped]
 missing_from_repo <- setdiff(shipped, meta$code)
