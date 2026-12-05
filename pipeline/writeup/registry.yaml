@@ -22,7 +22,7 @@ software:
     notes: "Runs in the pinned python2 env (envs/ldsc.yaml); tool itself is a git checkout in rules/dependencies.smk."
 
   - key: ldsc_rg
-    name: cross-trait LD Score regression (genetic correlation)
+    name: cross-trait LD Score regression
     version: "git commit aa33296"
     bibkey: [bulik2015ldschrg]
     used_by: [gencor_gwas_list, gencor_within_gwas_list]

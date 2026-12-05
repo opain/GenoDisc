@@ -130,8 +130,8 @@ methods_gencor <- function(ctx, g, meta) {
   if (!is.null(sec))    parts <- c(parts, gencor_reference_phrase(pluck(g, "gwas_qc", "ldsc_gencor_dat", "refs")))
   if (!is.null(within)) parts <- c(parts, "each pair of submitted European-ancestry GWAS")
   gstr(
-    "Genetic correlations were estimated using bivariate (cross-trait) ",
-    "{tool} between the submitted summary statistics and {oxford(parts)}. ",
+    "Genetic correlations were estimated with {tool} between the submitted ",
+    "summary statistics and {oxford(parts)}. ",
     "Correlations were corrected for multiple testing across all tested pairs using the ",
     "Benjamini–Hochberg procedure."
   )
