@@ -27,8 +27,16 @@ CATALOG_COLS <- c(
   "n_cases", "n_controls", "sample_size_discovery", "n_type",
   "first_author", "year", "pmid", "doi", "url",
   "source", "retired", "replaced_by",
-  "licence", "conditions", "permission_status", "permission_note"
+  "licence", "conditions", "permission_status", "permission_note",
+  # licence audit (see LICENCES.md and licence_audit.tsv)
+  "access", "includes_23andme", "acknowledgement", "terms_url", "audit_verdict", "audit_date"
 )
+
+# Columns a re-import must not overwrite once recorded: the permission tracking
+# and the audited licence fields, which supersede the manifest's first record.
+AUDIT_COLS <- c("licence", "conditions", "permission_status", "permission_note",
+                "access", "includes_23andme", "acknowledgement", "terms_url",
+                "audit_verdict", "audit_date")
 
 read_catalog <- function(path = CATALOG) {
   cat_dt <- fread(path, colClasses = "character", encoding = "UTF-8")
