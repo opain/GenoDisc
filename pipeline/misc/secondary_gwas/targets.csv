@@ -50,3 +50,4 @@ SMOK11,/scratch/prj/gwas_sumstats/cleaned/SMOK11.gz,618489,EUR,trait,Substance u
 SUBJ01,/scratch/prj/gwas_sumstats/cleaned/SUBJ01.gz,298420,European,trait,Emotion,"Subjective well-being: survey questions on life satisfaction, positive affect, or happiness","Subjective well-being: survey questions on life satisfaction, positive affect, or happiness",,,298420,27089181
 ULCC01,/scratch/prj/gwas_sumstats/cleaned/ULCC01.gz,27432,European,disorder,Gastroenterology,Ulcerative Colitis,Ulcerative Colitis,6968,20464,27432,26192919
 URIN07,/scratch/prj/gwas_sumstats/cleaned/URIN07.gz,133814,European,biomarker,"",eGFRcrea (serum creatinine),eGFRcrea (serum creatinine),,,133814,26831199
+TT_F_Ruth2020,/scratch/prj/neurohackpain/GenoDisc/pipeline_resources/data/secondary_gwas/sources/TT_F_Ruth2020.gz,230454,European,biomarker,Sex Hormone,Total testosterone (women),Testosterone (women),,,230454,32042192

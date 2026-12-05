@@ -47,6 +47,15 @@ prepare <- list(
     d <- d[!grepl(":.*:", Markername)]
     d[, c("CHR", "BP") := tstrsplit(sub("^chr", "", Markername), ":", type.convert = TRUE)]
     d[, .(CHR, BP, A1 = toupper(Allele1), A2 = toupper(Allele2), BETA = Effect, P = Pvalue)]
+  },
+  # GWAS Catalog GCST90012112 (GRCh37), Ruth 2020, total testosterone in women
+  # (UK Biobank, inverse-normal transformed). imputation_quality becomes INFO.
+  # No N column: N from targets.csv.
+  TT_F_Ruth2020 = function(raw) {
+    d <- fread(cmd = paste("zcat", shQuote(raw)))
+    d[, .(CHR = chromosome, BP = base_pair_location, SNP = variant_id,
+          A1 = effect_allele, A2 = other_allele, FREQ = effect_allele_frequency,
+          INFO = imputation_quality, BETA = beta, SE = standard_error, P = p_value)]
   }
 )
 

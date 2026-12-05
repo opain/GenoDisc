@@ -317,7 +317,9 @@ then upserts the catalogue rows and publishes. It never deletes a file.
 
 A rebuild code can be built from a public release instead of the shared repository. Use this when the repository
 copy came under terms that don't cover GenoDisc (see `LICENCES.md`), or the repository copy is wrong. As of
-2026-12-05 this applies to `GLYC19` (MAGIC), `LUPU01` (GWAS Catalog) and `MENA02F` (ReproGen).
+2026-12-05 this applies to `GLYC19` (MAGIC), `LUPU01` (GWAS Catalog) and `MENA02F` (ReproGen), and to
+`TT_F_Ruth2020` (GWAS Catalog), a new code added this way. A new code also needs its catalogue row (`source = rebuild`)
+and its `targets.csv` row, and has no old file to compare with.
 
 - `public_sources.csv` lists, per code: download URL, raw file name, md5, download date, README, and the N used
   with its source.

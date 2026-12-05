@@ -27,14 +27,14 @@ service.
 
 | Verdict | Codes |
 |---|---|
-| ok | 18 → 19 after re-sourcing |
+| ok | 18 → 20 after re-sourcing (incl. the new `TT_F_Ruth2020`) |
 | likely_ok | 47 → 48 |
 | ask | 7 |
-| problem | 5 → 3 |
+| problem | 5 → 2 |
 
 ## 1. Problems: withdrawn
 
-All five were set to `retired = T` on 2026-12-05, with no `replaced_by`; three remain withdrawn (below). The web app's Reference GWAS page shows
+All five were set to `retired = T` on 2026-12-05, with no `replaced_by`. Two remain withdrawn (below); `SEXH09` was replaced. The web app's Reference GWAS page shows
 them as "Withdrawn". Their files are kept so old jobs can still be re-run. Reinstate a code by clearing `retired`
 once the action below is done.
 
@@ -42,14 +42,15 @@ once the action below is done.
 |---|---|---|
 | `MIG_Hautakangas2022` | The full IHGC 2022 summary statistics (excl. 23andMe) are released only after approval of a secondary-analysis proposal ("not freely available for commercial or for-profit purposes"). The approval for the student's project does not cover GenoDisc. | Submit an IHGC proposal for GenoDisc reference use (IHGC chair, Prof Dale Nyholt). Retire until approved. `MIGR02` remains as an open (CC0) migraine reference. |
 | `PHYS01` | Obtained by personal communication (Hanscombe 2018); there is no public release or paper. | Ask Ken Hanscombe / Cathryn Lewis (KCL) for written permission and a citation, or retire. |
-| `SEXH09` | Ruth 2016 testosterone: TwinsUK only, N ≈ 2,657, no public release; the file was probably shared by the authors. That N is also too small for useful rG. | Retire, or replace with the Ruth 2020 UK Biobank testosterone GWAS (check its terms). |
 
-**Resolved and reinstated on 2026-12-05.** Both were rebuilt from public releases, listed in `public_sources.csv`; see
+**Resolved on 2026-12-05.** `LUPU01` and `GLYC19` were rebuilt from public releases and reinstated; `SEXH09` was
+replaced by a new code built from a public release. All are listed in `public_sources.csv`; see
 `rebuild_secondary_gwas.Rmd`, "Public sources".
 
 | Code | Was | Now |
 |---|---|---|
 | `LUPU01` | ImmunoBase copy under a Data Access Agreement | GWAS Catalog GCST003156 (EMBL-EBI terms). Z is identical to the old copy at every SNP. N stays 7,219 cases / 15,991 controls (the paper's GWAS; the Catalog's 5,201 / 9,066 is its curation note). |
+| `SEXH09` | Ruth 2016 testosterone: TwinsUK only, N ≈ 2,657, no public release; probably shared by the authors | Retired, `replaced_by = TT_F_Ruth2020`: Ruth 2020 total testosterone in women, UK Biobank, N 230,454, GWAS Catalog GCST90012112 (EMBL-EBI terms). SEXH09 was in women, so the female GWAS is the like-for-like replacement. LDSC h² 0.154 (0.015); rG with SEXH09 0.71 (0.25). |
 | `GLYC19` | Personal-communication copy | MAGIC public release `FG_combined_1000G_density_formatted_21-03-29.txt.gz`, with the MAGIC acknowledgement. SNPs below LDSC's N floor (P90 / 1.5 among HapMap3 SNPs) were dropped. rG with the old copy is 1.000 (SE 0.002). |
 
 ## 2. Permission requests to send (`ask`)
