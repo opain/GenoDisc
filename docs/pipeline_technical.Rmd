@@ -150,71 +150,10 @@ Genetic correlation ($r_g$) between GWAS is estimated using bivariate LDSC (`lds
 
 Two independent rG passes are available:
 
-- **Against a reference panel** (`gencor_gwas_list`). The available reference GWAS, and how they were prepared, are listed under [Reference GWAS](#reference-gwas). One `--rg` call per (primary GWAS × reference trait); the reference list is a `gwas_list`-shaped file whose `path` column points at already-munged `.sumstats.gz` files. Per-pair results and the log per pair are written under `{outdir}/results/{gwas}/gencor/`; the aggregated per-primary CSV (`{gwas}_gencor_res.csv`) applies BH-FDR across every reference trait for that primary.
+- **Against a reference panel** (`gencor_gwas_list`). On the GenoDisc web platform the reference list is built from its curated reference GWAS, which are listed with how they were prepared and their publications on the web platform's [Reference GWAS](https://genodisc.er.kcl.ac.uk/docs/reference-gwas/) page. One `--rg` call per (primary GWAS × reference trait); the reference list is a `gwas_list`-shaped file whose `path` column points at already-munged `.sumstats.gz` files. Per-pair results and the log per pair are written under `{outdir}/results/{gwas}/gencor/`; the aggregated per-primary CSV (`{gwas}_gencor_res.csv`) applies BH-FDR across every reference trait for that primary.
 - **Within the primary list** (`gencor_within_gwas_list: T`). One `--rg` call per unique (primary $i$, primary $j$) pair with $i \ne j$. A helper rule synthesises a per-primary `gencor_within_list.txt` listing every other EUR primary (with `path` pointing at that primary's `.cleaned.munged.mergealleles.sumstats.gz`), then reuses the same shell loop as the reference-panel case. Results land in `{outdir}/results/{gwas}/gencor_within/`. Self-pairs are excluded at list-build time; non-EUR primaries are skipped upstream by the pipeline's standard `gwas_list_df_eur` filter.
 
 Failure handling is identical for both passes: `ldsc.py` exits `0` even on `KeyError: 'Incompatible alleles in .sumstats files'`, so the shell loop writes a `GENCOR_PAIR_FAILED:` marker on non-zero exit and the R post-processor (`scripts/process_ldsc_gencor.R`) treats that marker (and LDSC's own `ERROR computing rg` line) as an `NA` row, keeping successful pairs intact.
-
-***
-
-## Reference GWAS {#reference-gwas}
-
-The reference GWAS offered for [bivariate LDSC](#bivariate-ldsc-genetic-correlation) on the web platform. All are of European or mostly European ancestry, so the European LD scores are used for every pair. Each is stored as a HapMap3-restricted file (`CHR SNP BP A1 A2 Z N`) of the same form as the pipeline's own `.cleaned.munged.mergealleles.sumstats.gz`. Users receive only the genetic-correlation estimates, never the reference summary statistics. The references are not tied to a pipeline version, so a newly added reference is available to every version.
-
-The references come from two routes:
-
-- **Re-munged panel.** Summary statistics from the group's curated GWAS repository were cleaned with the same `GenoUtils` `sumstat_cleaner.R` that the pipeline applies to submitted GWAS (European reference, `--merge_alleles w_hm3.snplist`). Reference and submitted GWAS therefore share allele harmonisation and the HapMap3 SNP set. A file is kept only if it has at least 500,000 SNPs.
-- **Imported set: shared genetics of 28 traits (2026).** Recent psychiatric, neurological and related GWAS prepared for a study of shared genetic architecture across 28 traits in the group.
-  - **QC:** autosomal, non-strand-ambiguous SNPs matched to a reference by rsID or position; valid P and non-zero Z; duplicates removed.
-  - **Effect alleles:** confirmed against 55 anchor variants of known direction.
-  - **Sample size:** effective N for binary traits, from the provider's effective N or from case and control counts. A SNP is kept when its N is at least the 90th percentile of N divided by 1.5.
-  - **Munging:** LDSC 1.0.1 `munge_sumstats.py` with `--merge-alleles w_hm3.snplist --info-min 0.9 --maf-min 0.01`.
-  - **Import:** GenoDisc dropped SNPs without a value, added GRCh37 positions from the 1000 Genomes reference (under 1% of SNPs dropped for lack of a position) and kept alleles, Z and N unchanged.
-
-  Where the set has a newer GWAS of a trait already in the panel, the older reference was retired (see below).
-
-N is cases / controls where available. Otherwise it is the largest per-SNP sample size in the file, which is the effective N (N<sub>eff</sub>) for binary traits of the imported set. This table is generated from the reference catalogue (`pipeline/misc/secondary_gwas/sumstat_repo.csv`).
-
-```{r reference-gwas, eval=TRUE, echo=FALSE, results='asis'}
-rg_cat <- read.csv('../pipeline/misc/secondary_gwas/sumstat_repo.csv', colClasses = 'character',
-                   na.strings = character(0), encoding = 'UTF-8', check.names = FALSE)
-fmt_n <- function(x) ifelse(grepl('^[0-9.]+$', x), format(round(as.numeric(x)), big.mark = ',', trim = TRUE), x)
-rg_n <- function(d) ifelse(nzchar(d$n_cases) & nzchar(d$n_controls),
-                           paste(fmt_n(d$n_cases), '/', fmt_n(d$n_controls)),
-                           ifelse(nzchar(d$sample_size_discovery),
-                                  paste0(fmt_n(d$sample_size_discovery),
-                                         ifelse(d$n_type == 'effective', ' (N<sub>eff</sub>)', '')), ''))
-rg_pub <- function(d) {
-  au <- sub(' [A-Z]{1,3}$', '', d$first_author)
-  au <- ifelse(nzchar(au) & au == d$first_author, au,  # no initials: a consortium name
-               ifelse(nzchar(au), paste(au, 'et al.'), ''))
-  txt <- trimws(paste(au, ifelse(nzchar(d$year), paste0('(', d$year, ')'), '')))
-  url <- ifelse(nzchar(d$doi), paste0('https://doi.org/', d$doi),
-         ifelse(nzchar(d$pmid), paste0('https://pubmed.ncbi.nlm.nih.gov/', d$pmid, '/'), d$url))
-  txt <- ifelse(nzchar(txt), txt, ifelse(nzchar(d$pmid), paste('PMID', d$pmid), ifelse(nzchar(url), 'link', '')))
-  ifelse(nzchar(url), sprintf('[%s](%s)', txt, url), txt)
-}
-rg_table <- function(d, extra = NULL) {
-  out <- data.frame(Trait = d$short_label, Code = paste0('`', d$code, '`'), N = rg_n(d),
-                    Publication = rg_pub(d), check.names = FALSE)
-  if (!is.null(extra)) out <- cbind(out, extra)
-  cat(knitr::kable(out, format = 'markdown', row.names = FALSE), sep = '\n'); cat('\n\n')
-}
-active <- rg_cat[rg_cat$retired != 'T', ]
-active <- active[order(active$category == 'Other', tolower(active$category), tolower(active$short_label)), ]
-for (cat_name in unique(active$category)) {
-  cat('### ', cat_name, '\n\n', sep = '')
-  rg_table(active[active$category == cat_name, ])
-}
-retired <- rg_cat[rg_cat$retired == 'T', ]
-if (nrow(retired)) {
-  cat('### Retired references\n\n',
-      'Superseded by a newer GWAS of the same trait. They are no longer offered for new submissions; ',
-      'jobs that used them keep their results and can still be re-run.\n\n', sep = '')
-  retired <- retired[order(tolower(retired$short_label)), ]
-  rg_table(retired, data.frame(`Replaced by` = paste0('`', retired$replaced_by, '`'), check.names = FALSE))
-}
-```
 
 ***
 

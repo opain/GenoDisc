@@ -274,7 +274,7 @@ referencesServer <- function(id, gwas_data = NULL) {
         h4("Reference GWAS used for genetic correlation"),
         p("Cite the reference GWAS whose genetic correlations you report. ",
           "How each was prepared: ",
-          tags$a(href = "https://opain.github.io/GenoDisc/pipeline_technical.html#reference-gwas",
+          tags$a(href = "https://genodisc.er.kcl.ac.uk/docs/reference-gwas/",
                  target = "_blank", rel = "noopener", "Reference GWAS"), "."),
         fluidRow(column(width = 8, tableOutput(ns("gencor_refs_table"))))
       )

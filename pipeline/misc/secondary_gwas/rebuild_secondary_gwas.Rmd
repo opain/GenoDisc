@@ -282,15 +282,15 @@ Rscript -e 'source("catalog_lib.R"); publish_catalog()'
 | `code` | File stem `<code>.sumstats.gz`. Rebuild codes use the original database's `XXXXNN`; imported codes use `<TRAIT>_<FirstAuthor><Year>` so they can't collide with it |
 | `category`, `trait_label`, `short_label`, `ancestry`, `phenotype_type` | Picker grouping and labels |
 | `n_cases`, `n_controls`, `sample_size_discovery`, `n_type` | Sample size. For imported codes `sample_size_discovery` is the largest per-SNP N in the file: `n_type` = effective (binary) or total |
-| `first_author`, `year`, `pmid`, `doi`, `url` | Citation, shown in the picker, the docs catalogue and the results viewer |
+| `first_author`, `year`, `pmid`, `doi`, `url` | Citation, shown in the picker, the web app's Reference GWAS page and the results viewer |
 | `source` | `rebuild` or `imported:<set>` |
 | `retired`, `replaced_by` | `T` hides the code from the submission picker. The file is kept so old jobs and reruns still resolve it |
 | `licence`, `conditions`, `permission_status`, `permission_note` | See `LICENCES.md` |
 
 The web app caches the catalogue per worker, so restart the Django workers
-(dev and prod) after any change. The docs catalogue
-(`docs/pipeline_technical.Rmd`, `#reference-gwas`) is built from the committed
-copy, so re-render the docs too.
+(dev and prod) after any change. The web app's public Reference GWAS page
+(`/docs/reference-gwas/`) renders from the same published catalogue, so it
+updates with the restart.
 
 ## Importing pre-munged GWAS
 
