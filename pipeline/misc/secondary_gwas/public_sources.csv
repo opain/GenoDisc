@@ -1,0 +1,4 @@
+code,url,raw_file,md5,downloaded,readme,n,n_source
+GLYC19,https://magicinvestigators.org/downloads/FG_combined_1000G_density_formatted_21-03-29.txt.gz,FG_combined_1000G_density_formatted_21-03-29.txt.gz,5f4542a1abcda363db944673197e578a,2026-12-05,Sex_README.pdf,per-SNP,"per-SNP n column (max 151,188)"
+LUPU01,https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST003001-GCST004000/GCST003156/harmonised/26502338-GCST003156-EFO_0002690-build37.f.tsv.gz,26502338-GCST003156-EFO_0002690-build37.f.tsv.gz,1e4b1f5c746d86ed04b7efaa75fc995b,2026-12-05,,23210,"7,219 cases + 15,991 controls (Bentham 2015); Z identical to the former ImmunoBase copy at all 1,047,964 SNPs"
+MENA02F,https://www.reprogen.org/Menarche_1KG_NatGen2017_WebsiteUpload.zip,Menarche_1KG_NatGen2017_WebsiteUpload.zip,02ed969ddbb13b13289d7bcfe9d68689,2026-12-05,README.txt (in zip),252514,"ReproGen 179,117 + UK Biobank 73,397 (Day 2017); release excludes 23andMe (76,831)"

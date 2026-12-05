@@ -20,7 +20,7 @@ CRPR01,/scratch/prj/gwas_sumstats/cleaned/CRPR01.gz,204402,European,biomarker,In
 DEPR02,/scratch/prj/gwas_sumstats/cleaned/DEPR02.gz,161460,European,trait,Psychiatry,Depressive symptoms,Depressive symptoms,,,161460,27089181
 DIAB05,/scratch/prj/gwas_sumstats/cleaned/DIAB05.gz,159208,European,disorder,Endocrinology,Type 2 diabetes 2017,Type 2 diabetes 2017,26676,132532,159208,28566273
 EDUC03,/scratch/prj/gwas_sumstats/cleaned/EDUC03.gz,766345,European,trait,Educational attainment,Education years,Education years,,,766345,30038396
-GLYC19,/scratch/prj/gwas_sumstats/cleaned/GLYC19.gz,140583,European,biomarker,Glucose metabolism,Fasting glucose,Fasting glucose,,,140583,""
+GLYC19,/scratch/prj/neurohackpain/GenoDisc/pipeline_resources/data/secondary_gwas/sources/GLYC19.gz,151188,European,biomarker,Glucose metabolism,Fasting glucose,Fasting glucose,,,151188,""
 GLYC22,/scratch/prj/gwas_sumstats/cleaned/GLYC22.gz,123665,"European (N=123,665)",biomarker,Glucose metabolism,HbA1c European,HbA1c European,,,123665,28898252
 HIPP01,/scratch/prj/gwas_sumstats/cleaned/HIPP01.gz,13171,European,trait,Brain structure,Subcortical brain regions: Hippocampus,Subcortical brain regions: Hippocampus,,,13171,25607358
 IBOS01,/scratch/prj/gwas_sumstats/cleaned/IBOS01.gz,486601,EUR,disorder,Gastroenterology,Irritable bowel syndrome,Irritable bowel syndrome,53400,433201,486601,""
@@ -31,8 +31,8 @@ INSO03,/scratch/prj/gwas_sumstats/cleaned/INSO03.gz,2365010,European,disorder,Ps
 INTE03,/scratch/prj/gwas_sumstats/cleaned/INTE03.gz,269867,European,trait,Intelligence,Intelligence (Cognitive ability),Intelligence (Cognitive ability),,,269867,""
 LONE01,/scratch/prj/gwas_sumstats/cleaned/LONE01.gz,7556,European,trait,Emotion,Loneliness: Linear,Loneliness,,,7556,27629369
 LONG03,/scratch/prj/gwas_sumstats/cleaned/LONG03.gz,389166,European,trait,Longevity,Father's age at death,Father's age at death,,,389166,29227965
-LUPU01,/scratch/prj/gwas_sumstats/cleaned/LUPU01.gz,23210,European,disorder,Autoimmune,Systemic Lupus Erythematosus,Systemic Lupus Erythematosus,7219,15991,23210,26502338
-MENA02F,/scratch/prj/gwas_sumstats/cleaned/MENA02F.gz,329345,European,trait,Growth & Puberty,Age at menarche,Age at menarche,,,329345,28436984
+LUPU01,/scratch/prj/neurohackpain/GenoDisc/pipeline_resources/data/secondary_gwas/sources/LUPU01.gz,23210,European,disorder,Autoimmune,Systemic Lupus Erythematosus,Systemic Lupus Erythematosus,7219,15991,23210,26502338
+MENA02F,/scratch/prj/neurohackpain/GenoDisc/pipeline_resources/data/secondary_gwas/sources/MENA02F.gz,252514,European,trait,Growth & Puberty,Age at menarche,Age at menarche,,,252514,28436984
 MENO01F,/scratch/prj/gwas_sumstats/cleaned/MENO01F.gz,69360,European,trait,Gynaecology,Age at menopause,Age at menopause,,,69360,26414677
 MIGR02,/scratch/prj/gwas_sumstats/cleaned/MIGR02.gz,967534,EUR,trait,Neurology,Migraine,Migraine,98374,869160,967534,41526330
 NEUR05,/scratch/prj/gwas_sumstats/cleaned/NEUR05.gz,682688,European,trait,Personality,Neuroticism,Neuroticism,,,682688,38293137

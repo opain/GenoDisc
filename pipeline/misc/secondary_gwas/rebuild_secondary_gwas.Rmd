@@ -313,6 +313,35 @@ The import drops SNPs with a missing Z, then adds CHR/BP (GRCh37) from the
 have no position. It writes the house format and validates it as in step 3,
 then upserts the catalogue rows and publishes. It never deletes a file.
 
+## Public sources
+
+A rebuild code can be built from a public release instead of the shared repository. Use this when the repository
+copy came under terms that don't cover GenoDisc (see `LICENCES.md`), or the repository copy is wrong. As of
+2026-12-05 this applies to `GLYC19` (MAGIC), `LUPU01` (GWAS Catalog) and `MENA02F` (ReproGen).
+
+- `public_sources.csv` lists, per code: download URL, raw file name, md5, download date, README, and the N used
+  with its source.
+- The raw download and its README live in `<SGWAS>/sources/raw/<code>/`.
+- `prepare_public_sources.R` has one small recipe per code. It checks the md5, maps the columns to the cleaner's
+  names (`A1` = effect allele) and writes `<SGWAS>/sources/<code>.gz`.
+- `build_targets.R` points a listed code's `source_path` at that file instead of `cleaned/`. N comes from the
+  catalogue, as for every other code.
+
+```{bash public-sources, eval=FALSE}
+Rscript prepare_public_sources.R GLYC19        # or no argument: every listed code
+./munge_one.sh GLYC19                           # needs the HPC conda env
+# validate (catalog_lib.R validate_sumstats), then copy
+#   <SGWAS>/staging/work/<code>/<code>.cleaned.munged.mergealleles.sumstats.gz
+# over <SGWAS>/<code>.sumstats.gz, keeping the old file under <SGWAS>/backup/
+```
+
+For one or a few codes, publish this way rather than with `validate_and_publish.R`, which republishes the whole
+panel. Check the new file against the old with `ldsc.py --rg`: expect rG ≈ 1.
+
+To add a code: download the release into `sources/raw/<code>/`, add a row to `public_sources.csv` and a recipe to
+`prepare_public_sources.R`, set the catalogue N, and point the code's row in `targets.csv` at
+`<SGWAS>/sources/<code>.gz` (or re-run `build_targets.R` where `cleaned/` is mounted).
+
 ## Adding a new GWAS to the rebuild panel
 
 1. Add the new code + metadata to `sumstat_repo.csv` with `source = rebuild`.

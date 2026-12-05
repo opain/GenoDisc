@@ -27,26 +27,35 @@ service.
 
 | Verdict | Codes |
 |---|---|
-| ok | 18 |
-| likely_ok | 47 |
+| ok | 18 → 19 after re-sourcing |
+| likely_ok | 47 → 48 |
 | ask | 7 |
-| problem | 5 |
+| problem | 5 → 3 |
 
 ## 1. Problems: withdrawn
 
-All five were set to `retired = T` on 2026-12-05, with no `replaced_by`. The web app's Reference GWAS page shows
+All five were set to `retired = T` on 2026-12-05, with no `replaced_by`; three remain withdrawn (below). The web app's Reference GWAS page shows
 them as "Withdrawn". Their files are kept so old jobs can still be re-run. Reinstate a code by clearing `retired`
 once the action below is done.
 
 | Code | Issue | Options |
 |---|---|---|
 | `MIG_Hautakangas2022` | The full IHGC 2022 summary statistics (excl. 23andMe) are released only after approval of a secondary-analysis proposal ("not freely available for commercial or for-profit purposes"). The approval for the student's project does not cover GenoDisc. | Submit an IHGC proposal for GenoDisc reference use (IHGC chair, Prof Dale Nyholt). Retire until approved. `MIGR02` remains as an open (CC0) migraine reference. |
-| `LUPU01` | Obtained from ImmunoBase's protected area under a Data Access Agreement: academic use by named data users on one project, no transfer, destroy at project end. | Re-source from the GWAS Catalog (GCST003156, EMBL-EBI terms) and rebuild. Its N (5,201 / 9,066) differs from ours (7,219 / 15,991), so check before switching. Retire until then. |
 | `PHYS01` | Obtained by personal communication (Hanscombe 2018); there is no public release or paper. | Ask Ken Hanscombe / Cathryn Lewis (KCL) for written permission and a citation, or retire. |
-| `GLYC19` | Our file (`fasting_glucose_gwama_meta.txt.gz`) is not MAGIC's public release; it appears to be the personal-communication copy. MAGIC now offers this study as an open download. | Rebuild from the public MAGIC file `FG_combined_1000G_density_formatted_21-03-29.txt.gz` and add the MAGIC acknowledgement, or get the authors' confirmation for the old copy. |
 | `SEXH09` | Ruth 2016 testosterone: TwinsUK only, N ≈ 2,657, no public release; the file was probably shared by the authors. That N is also too small for useful rG. | Retire, or replace with the Ruth 2020 UK Biobank testosterone GWAS (check its terms). |
 
+**Resolved and reinstated on 2026-12-05.** Both were rebuilt from public releases, listed in `public_sources.csv`; see
+`rebuild_secondary_gwas.Rmd`, "Public sources".
+
+| Code | Was | Now |
+|---|---|---|
+| `LUPU01` | ImmunoBase copy under a Data Access Agreement | GWAS Catalog GCST003156 (EMBL-EBI terms). Z is identical to the old copy at every SNP. N stays 7,219 cases / 15,991 controls (the paper's GWAS; the Catalog's 5,201 / 9,066 is its curation note). |
+| `GLYC19` | Personal-communication copy | MAGIC public release `FG_combined_1000G_density_formatted_21-03-29.txt.gz`, with the MAGIC acknowledgement. SNPs below LDSC's N floor (P90 / 1.5 among HapMap3 SNPs) were dropped. rG with the old copy is 1.000 (SE 0.002). |
+
 ## 2. Permission requests to send (`ask`)
+
+Draft emails for sections 1–3 are kept with the data, not in this repository:
+`pipeline_resources/data/secondary_gwas/licence_correspondence/drafts_2026-12-05.md`. Keep replies in the same folder.
 
 - **SSGAC: `EDUC03`, `SUBJ01`, `DEPR02`, `RISK01`.**
   - The portal terms (thessgac.com/register, click-through) say "I will not republish or share this data with
@@ -105,6 +114,9 @@ provider's; for EAGLE and TSAICG it is our phrasing of what they ask.
 ## 5. Data and metadata issues found by the audit
 
 **Fixed (2026-12-05):**
+- `MENA02F` was built with N = 329,345, which includes 23andMe, but the release excludes 23andMe. It was rebuilt
+  from the public ReproGen file with N = 252,514 (ReproGen 179,117 + UK Biobank 73,397; Day 2017). Z is unchanged,
+  and the LDSC h² estimate rises from 0.16 to 0.21.
 - `MIGR02` was catalogued as Hautakangas 2026 (N 967,534). The file (GCST90671940, CC0, N = 341,050 in the file)
   is the UK Biobank-only migraine GWAS from Hautakangas 2022 (10,881 cases / 330,169 controls). Its citation, N and
   label were corrected.
@@ -112,8 +124,6 @@ provider's; for EAGLE and TSAICG it is our phrasing of what they ask.
 - `SCZ_Bigdeli2026` was relabelled "Schizophrenia (Bigdeli 2026)"; it is not a PGC release.
 
 **Still to do:**
-- `MENA02F`: the provider README says this release excludes 23andMe, with max N ≈ 252k. Our file carries a constant
-  N = 329,345 (the 23andMe-inclusive total), so its N column and h² scale are off. Rebuild it with the correct N.
 - `BIPO04`: the stored file name (`daner_pgc3_BDI_nm.neff`) is not the public `pgc-bip2021-BDI.vcf.tsv.gz`.
   Confirm it was derived from the public file.
 - `PD_Nalls2019` and `PAIN01`: confirm the files match GCST009325 and GCST90129461 respectively.

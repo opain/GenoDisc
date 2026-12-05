@@ -28,8 +28,13 @@ excl <- meta[!ancestry_norm %in% c("eur", "european"),
              .(code, ancestry, status = "excluded_non_eur")]
 keep <- meta[ancestry_norm %in% c("eur", "european")]
 
-# Resolve source path in cleaned/.
-keep[, source_path := file.path(CLEANED, paste0(code, ".gz"))]
+# Resolve source path: a public release prepared by prepare_public_sources.R
+# (<SGWAS>/sources/<code>.gz, listed in public_sources.csv) takes precedence
+# over the shared repository copy in cleaned/.
+public <- fread(file.path(MISC, "public_sources.csv"), colClasses = "character")$code
+keep[, source_path := fifelse(code %in% public,
+                              file.path(SGWAS, "sources", paste0(code, ".gz")),
+                              file.path(CLEANED, paste0(code, ".gz")))]
 no_src <- keep[!file.exists(source_path),
                .(code, ancestry, source_path,
                  status = "no_source_file")]
