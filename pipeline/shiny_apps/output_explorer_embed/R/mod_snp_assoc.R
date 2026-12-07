@@ -684,7 +684,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       # FREQ = effect-allele frequency reported in the GWAS; REF.FREQ = allele
       # frequency in the ancestry-matched reference panel (both carried through
       # from the cleaned sumstats, if present). NearestGene kept last.
-      snp_assoc_lead <- snp_assoc_lead[, names(snp_assoc_lead) %in% c("CHR","BP","SNP","A1","A2","BETA","SE","P","FREQ","REF.FREQ","NearestGene","NearestGeneProteinCoding"), with = F]
+      snp_assoc_lead <- snp_assoc_lead[, names(snp_assoc_lead) %in% c("CHR","BP","SNP","A1","A2","BETA","SE","P","FREQ","REF.FREQ","NSNP","LOCUS_START","LOCUS_END","NearestGene","NearestGeneProteinCoding"), with = F]
 
       # Optionally show the nearest PROTEIN-CODING gene instead (companion column
       # from process_clump.R; absent in older bundles and for COJO). Swap into the
@@ -820,7 +820,14 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
             "one signal; each row is an index variant representing an approximately independent locus.")),
           common,
           list("BETA / SE" = "Marginal (single-variant) GWAS effect size and standard error.",
-               "P" = "Marginal GWAS association p-value of the index variant."))
+               "P" = "Marginal GWAS association p-value of the index variant.",
+               "NSNP" = paste0(
+                 "Number of variants in the clumped locus: the index variant plus the variants clumped ",
+                 "to it (p < 0.01, r\u00b2 > 0.1 with the index, within 500 kb). Absent for results ",
+                 "produced by older pipeline versions."),
+               "LOCUS_START / LOCUS_END" = paste0(
+                 "Locus boundaries: the lowest and highest base-pair position among the index variant ",
+                 "and its clumped variants (same build as BP; no flanking window added).")))
       }
       gd_legend(items, heading = "Column guide")
     })

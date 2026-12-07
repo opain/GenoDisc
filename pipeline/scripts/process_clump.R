@@ -48,6 +48,26 @@ col_order<-match(c('CHR','BP','SNP','A1','A2','OR','BETA','SE','P','INFO','FREQ'
 col_order<-col_order[!is.na(col_order)]
 ss_subset<-ss_subset[,col_order,with=F]
 
+# Locus size and extent from PLINK's clump output: NSNP = index SNP + clumped
+# members (TOTAL excludes the index); LOCUS_START/END = min/max BP over the index
+# and its SP2 members (rsIDs looked up in the sumstats). Always emitted, so a
+# zero-clump GWAS still writes these columns.
+ss_subset$NSNP<-NA_integer_
+ss_subset$LOCUS_START<-NA_integer_
+ss_subset$LOCUS_END<-NA_integer_
+bp_lookup<-setNames(ss$BP, ss$SNP)
+for(i in seq_len(nrow(ss_subset))){
+  k<-match(ss_subset$SNP[i], clumped_res$SNP)
+  members<-strsplit(as.character(clumped_res$SP2[k]), ',', fixed=TRUE)[[1]]
+  members<-gsub('\\([0-9]+\\)$', '', members)
+  members<-members[members != 'NONE']
+  bps<-c(ss_subset$BP[i], bp_lookup[members])
+  bps<-bps[!is.na(bps)]
+  ss_subset$NSNP[i]<-as.integer(clumped_res$TOTAL[k] + 1)
+  ss_subset$LOCUS_START[i]<-as.integer(min(bps))
+  ss_subset$LOCUS_END[i]<-as.integer(max(bps))
+}
+
 # Insert nearest gene information
 biomart<-read.delim(paste0(resdir, '/data/biomart/biomart_genes_grch37.tsv'), stringsAsFactors=FALSE)
 Genes<-biomart[,c('external_gene_name','chromosome_name','start_position','end_position')]
