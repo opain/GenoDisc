@@ -1292,10 +1292,7 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
                 "other drugs? — from the same per-drug statistics. VIF-OLS (CAMERA-style, Wu & Smyth ",
                 "2012) uses a variance-inflated OLS contrast; GLS (DRUGSETS-style, Bell et al. 2022) ",
                 "fits the same regression by whitening the drug-drug correlation; Wilcoxon (rank-sum) ",
-                "ranks the per-drug statistics within each class. VIF-OLS and GLS are reported two ways: ",
-                "MAGMA (non-directional, genome-wide) and ",
-                HTML("<b>TWAS-GSEA (directional, per eQTL panel)</b>. "),
-                "GCSC is reported at ATC level L3 only.")
+                "ranks the per-drug statistics within each class.")
             ),
             .gwas_view("atc_view_tabs",
               tagList(uiOutput(ns("atc_single_gwas_ui")), do.call(tabsetPanel, atc_tabs)),
