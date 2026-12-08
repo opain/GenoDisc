@@ -50,6 +50,23 @@ test_that("a not-run block (COJO requested but absent) yields NULL paragraphs", 
   expect_false("cojo" %in% ctx$ran_blocks)
 })
 
+test_that("COJO results report joint and marginal-significance counts", {
+  g <- fx_gwas_full(); g$snp_assoc$cojo <- fx_cojo()
+  p <- results_cojo(new_ctx(), g, NULL)
+  expect_true(grepl("identified 3 conditionally independent association signals at joint P", p))
+  expect_true(grepl("of which 2 were also genome-wide significant in the marginal GWAS", p))
+  expect_true(grepl("remaining 1 is significant only jointly", p))
+  # strongest signal taken from the marginally significant set, not rs2 (pJ 1e-12)
+  expect_true(grepl("strongest of the marginally significant signals was rs1", p))
+
+  # Pre-pJ bundle: single count, no marginal clause
+  old <- fx_cojo()[, c("CHR", "BP", "SNP", "BETA", "SE", "P", "NearestGene")]
+  g$snp_assoc$cojo <- old[old$P < 5e-8, ]
+  p_old <- results_cojo(new_ctx(), g, NULL)
+  expect_true(grepl("identified 2 conditionally independent association signals\\.", p_old))
+  expect_false(grepl("marginal", p_old))
+})
+
 test_that("a switched-off block (SumHer) yields NULL paragraphs", {
   ctx <- new_ctx()
   expect_null(methods_sumher(ctx, fx_gwas_full(), NULL))

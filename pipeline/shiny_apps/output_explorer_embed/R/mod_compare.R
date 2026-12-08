@@ -919,7 +919,9 @@ locus_compare_ui <- function(ns) {
       "GWAS (from LD-based clumping or conditional / joint COJO, depending ",
       "on the Method selection). Blank cell = the locus has no clumped or ",
       "independent COJO signal in that GWAS. Default significance threshold ",
-      "is P < 5×10⁻⁸ (genome-wide significance)."
+      "is P < 5×10⁻⁸ (genome-wide significance). For COJO, the p-value and effect ",
+      "are the joint (conditional) estimates, and only signals that are also ",
+      "genome-wide significant in the marginal GWAS are included."
     ),
     hr(),
     tags$details(class = "gd-details",

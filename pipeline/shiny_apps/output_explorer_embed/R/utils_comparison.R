@@ -199,12 +199,19 @@
   d <- safe_access(gd_read(gd, gwas, "snp_assoc"), "cojo")
   if (is.null(d) || nrow(d) == 0) return(NULL)
   d <- as.data.frame(d)
-  gene <- .gd_first_nearest_gene(d$NearestGene)
-  missing <- is.na(gene) | !nzchar(gene) | tolower(gene) == "none"
-  gene[missing] <- d$SNP[missing]
   # COJO reports both marginal (P) and conditional-joint (pJ) p-values.
   # The pJ is what identifies signals that stay significant after
   # conditioning; that is the value users want to compare across traits.
+  # As on the Lead variants tab (default), keep only signals that are also
+  # genome-wide significant marginally: joint-only ones are often
+  # LD-reference artefacts. Pre-pJ bundles carry no joint p, so no filter.
+  if ("pJ" %in% names(d))
+    d <- d[!is.na(suppressWarnings(as.numeric(d$P))) &
+           suppressWarnings(as.numeric(d$P)) < 5e-8, , drop = FALSE]
+  if (nrow(d) == 0) return(NULL)
+  gene <- .gd_first_nearest_gene(d$NearestGene)
+  missing <- is.na(gene) | !nzchar(gene) | tolower(gene) == "none"
+  gene[missing] <- d$SNP[missing]
   pj <- suppressWarnings(as.numeric(d$pJ))
   ord <- order(pj, na.last = TRUE)
   d <- d[ord, , drop = FALSE]
@@ -218,8 +225,9 @@
     method       = "COJO",
     entity_label = gene,
     panel        = NA_character_,
-    statistic    = suppressWarnings(as.numeric(d$BETA)),
-    se           = suppressWarnings(as.numeric(d$SE)),
+    # Joint effect to match pJ (bJ / bJ_se); older bundles only have the marginal BETA / SE.
+    statistic    = suppressWarnings(as.numeric(if ("bJ" %in% names(d)) d$bJ else d$BETA)),
+    se           = suppressWarnings(as.numeric(if ("bJ_se" %in% names(d)) d$bJ_se else d$SE)),
     p            = pj,
     fdr          = NA_real_,
     n_units      = 1L

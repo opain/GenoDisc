@@ -180,12 +180,32 @@ results_cojo <- function(ctx, g, meta) {
   st <- pluck(g, "snp_assoc", "cojo_status")
   fail_clause <- if (!is.null(st) && isTRUE(st$any_failed)) gstr(" ({fmt_int(st$n_failed)} chromosome(s) were skipped because the number of signals exceeded the LD reference size.)") else ""
   if (n == 0) return(gstr("No conditionally independent signals were identified by COJO{fail_clause} {.tref('cojo', 'snp_assoc', 'SNP associations tab')}."))
+  # Every row is a joint signal (pJ < 5e-8; COJO's selection threshold). Where pJ is
+  # present, P is the MARGINAL GWAS p-value: report how many signals are also
+  # marginally genome-wide significant, and take the strongest signal from those
+  # (the set the viewer shows by default), since joint-only signals are often
+  # LD-reference artefacts. Pre-pJ bundles: single count, as before.
   pj <- if ("pJ" %in% names(d)) "pJ" else "P"
-  top <- .top(d, pj, 1L)
+  gws <- 5e-8
+  marg <- if (pj == "pJ") suppressWarnings(as.numeric(d$P)) < gws else rep(TRUE, n)
+  marg[is.na(marg)] <- FALSE
+  n_marg <- sum(marg)
+  top <- .top(if (n_marg > 0) d[marg, , drop = FALSE] else d, pj, 1L)
   gene <- .col(top, c("NearestGene")); snp <- .col(top, c("SNP"))
+  n_joint_only <- n - n_marg
+  rest_clause <- if (n_joint_only > 0) gstr(
+    "; the remaining {fmt_int(n_joint_only)} {if (n_joint_only == 1) 'is' else 'are'} significant ",
+    "only jointly and may reflect LD differences between the GWAS and the LD reference panel"
+  ) else ""
+  count_clause <- if (pj == "pJ") gstr(
+    " at joint P < {fmt_p(gws, opt)}, of which {fmt_int(n_marg)} ",
+    "{if (n_marg == 1) 'was' else 'were'} also genome-wide significant in the marginal GWAS ",
+    "(P < {fmt_p(gws, opt)}){rest_clause}"
+  ) else ""
+  strongest <- if (pj == "pJ" && n_marg > 0) "The strongest of the marginally significant signals" else "The strongest joint signal"
   gstr(
     "COJO identified {fmt_int(n)} conditionally independent association ",
-    "{pluralise('signal', n)}. The strongest joint signal was {if (!is.null(snp)) snp[1] else 'the top variant'}",
+    "{pluralise('signal', n)}{count_clause}. {strongest} was {if (!is.null(snp)) snp[1] else 'the top variant'}",
     "{if (!is.null(gene)) paste0(' (nearest gene ', gene[1], ')') else ''} ",
     "(joint P = {fmt_p(top[[pj]][1], opt)}){fail_clause} {.tref('cojo', 'snp_assoc', 'SNP associations tab')}."
   )}

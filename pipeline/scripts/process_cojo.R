@@ -83,19 +83,31 @@ for(i in 1:22){
 # (if any) could not be analysed.
 write.csv(cojo_status, paste0(outdir,'/results/',opt$gwas,'/',cojo_subdir,'/',opt$gwas,'.GW.',out_infix,'.status.csv'), row.names=F, quote=F)
 
-# Make table with original sumstats but containing only independent associations from COJO
-# (insert the COJO joint p-value pJ). When no chromosome produced any independent signal
-# (all failed, or none significant), emit a valid 0-row table so downstream never breaks.
+# Make table with original sumstats but containing only independent associations from COJO.
+# BETA/SE/P stay the MARGINAL GWAS statistics; the COJO joint effect (bJ), its SE (bJ_se) and
+# joint p-value (pJ) are added alongside, plus LD_r where the engine writes it (GCTA-COJO
+# does, Manc-COJO doesn't). When no chromosome produced any independent signal (all failed,
+# or none significant), emit a valid 0-row table so downstream never breaks.
+joint_cols<-c('bJ','bJ_se','pJ','LD_r')
 if(is.null(cojo_res) || nrow(cojo_res) == 0){
   ss_subset<-ss[0]
-  ss_subset$pJ<-numeric(0)
+  for(cc in c('bJ','bJ_se','pJ')) ss_subset[[cc]]<-numeric(0)
 } else {
-  ss_subset<-merge(ss, cojo_res[,c('SNP','pJ'),], by='SNP')
+  # The engine can report a SNP against the other allele (GCTA column refA, Manc-COJO A1),
+  # so express bJ per copy of the sumstats' A1, as BETA is.
+  cojo_allele<-intersect(c('refA','A1'), names(cojo_res))[1]
+  cojo_join<-cojo_res[,c('SNP',cojo_allele,intersect(joint_cols, names(cojo_res))),with=F]
+  setnames(cojo_join, cojo_allele, 'cojo_A1')
+  ss_subset<-merge(ss, cojo_join, by='SNP')
+  flip<-ss_subset$cojo_A1 == ss_subset$A2
+  ss_subset$bJ[flip]<- -ss_subset$bJ[flip]
+  ss_subset$cojo_A1<-NULL
 }
 
 # Tidy table
-ss_subset<-ss_subset[,names(ss_subset) %in% c('CHR','BP','SNP','A1','A2','OR','BETA','SE','P','pJ','INFO','FREQ','REF.FREQ','N'), with=F]
-col_order<-match(c('CHR','BP','SNP','A1','A2','OR','BETA','SE','P','pJ','INFO','FREQ','REF.FREQ','N'), names(ss_subset))
+keep_cols<-c('CHR','BP','SNP','A1','A2','OR','BETA','SE','P',joint_cols,'INFO','FREQ','REF.FREQ','N')
+ss_subset<-ss_subset[,names(ss_subset) %in% keep_cols, with=F]
+col_order<-match(keep_cols, names(ss_subset))
 col_order<-col_order[!is.na(col_order)]
 ss_subset<-ss_subset[,col_order,with=F]
 

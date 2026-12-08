@@ -343,6 +343,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
           uiOutput(ns("cojo_status_message")),
           uiOutput(ns("lead_status_message")),
           uiOutput(ns("cojo_locus_hint")),
+          uiOutput(ns("cojo_hide_ui")),
           dataTableOutput(ns("snp_assoc_lead_table")),
           # Nearest-gene protein-coding toggle sits with the table it affects,
           # kept apart from the locus-plot controls further down.
@@ -377,7 +378,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
 
     observeEvent(config_flags(), apply_snp_assoc_visibility())
 
-    # COJO output is already thresholded at 5e-8, so the suggestive (1e-5) filter is only
+    # COJO output is already thresholded at joint pJ < 5e-8, so the suggestive (1e-5) filter is only
     # meaningful for LD-based clumping (which runs at --clump-p1 1e-5) - offer it there only.
     observeEvent(input$clumping_type, {
       if (input$clumping_type == "ld_clumping") {
@@ -676,7 +677,19 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       }
 
       if (input$clumping_type == "cojo_analysis") {
-        snp_assoc_lead <- snp_assoc$cojo
+        # COJO: significance on the joint pJ; marginal BETA/SE/P and joint
+        # bJ/bJ_se/pJ shown side by side; rows not marginally genome-wide
+        # significant are flagged and hidden by default (utils_cojo.R).
+        req(snp_assoc$cojo)
+        ct <- cojo_lead_table(snp_assoc$cojo,
+                              p_thr = as.numeric(input$pvalue_threshold),
+                              hide_marginal_nonsig = !isFALSE(input$cojo_hide_marginal_ns))
+        for (cc in intersect(c("BETA", "SE", "bJ", "bJ_se", "LD_r"), names(ct$table)))
+          ct$table[[cc]] <- round(as.numeric(ct$table[[cc]]), 4)
+        for (cc in intersect(c("FREQ", "REF.FREQ"), names(ct$table)))
+          ct$table[[cc]] <- round(as.numeric(ct$table[[cc]]), 4)
+        attr(ct$table, "cojo_caption") <- cojo_caption(ct, as.numeric(input$pvalue_threshold))
+        return(ct$table)
       }
 
       req(snp_assoc_lead)
@@ -749,6 +762,15 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       }
     })
 
+    # COJO: hide joint-only signals (marginal P >= 5e-8) by default.
+    output$cojo_hide_ui <- renderUI({
+      req(input$clumping_type)
+      if (!identical(input$clumping_type, "cojo_analysis")) return(NULL)
+      checkboxInput(ns("cojo_hide_marginal_ns"),
+                    "Hide signals not genome-wide significant in the marginal GWAS (P \u2265 5e-8)",
+                    value = TRUE)
+    })
+
     # Under COJO the table rows aren't selectable (no locus plot); point users to
     # the LD-based clumping table, where selecting a row opens a locus plot. Only
     # shown when clumping was actually run.
@@ -777,6 +799,19 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
 
       dat <- snp_assoc_lead_data()
       if (nrow(dat) > 0) return(NULL)
+      # COJO with every signal hidden by the marginal-P toggle: say so rather
+      # than implying nothing passed.
+      if (input$clumping_type == "cojo_analysis" && !isFALSE(input$cojo_hide_marginal_ns)) {
+        n_all <- nrow(cojo_lead_table(gd_read(gwas_data(), g, "snp_assoc")$cojo,
+                                      p_thr = as.numeric(input$pvalue_threshold),
+                                      hide_marginal_nonsig = FALSE)$table)
+        if (n_all > 0) return(div(
+          style = "background-color: #e9ecef; border-radius: 8px; padding: 30px 20px; text-align: center; color: #6c757d;",
+          icon("info-circle", style = "font-size: 1.5em;"), br(), br(),
+          tags$strong("No marginally genome-wide-significant COJO signals"), br(),
+          paste0("All ", n_all, " COJO signal(s) at joint P < 5e-8 have marginal P \u2265 5e-8 and are hidden. ",
+                 "Untick the box above to show them.")))
+      }
 
       thr <- if (isTRUE(as.numeric(input$pvalue_threshold) == 1e-5)) "1e-5" else "5e-8"
       method <- if (input$clumping_type == "cojo_analysis") "COJO" else "LD-based clumping"
@@ -811,8 +846,18 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
             "genome-wide significant after conditioning on each other - i.e. approximately ",
             "independent association signals at a locus.")),
           common,
-          list("BETA / SE" = "Joint effect size from the COJO model and its standard error.",
-               "P" = "Joint conditional association p-value (already thresholded at p < 5e-8)."))
+          list("BETA / SE / P" = "Marginal (single-variant) GWAS effect size, standard error and p-value.",
+               "bJ / bJ_se / pJ" = paste0(
+                 "Joint effect size, standard error and p-value from the COJO model, i.e. conditional ",
+                 "on the other selected signals on that chromosome. Signals are selected and counted ",
+                 "at pJ < 5e-8. bJ is per copy of A1. Absent for results from older pipeline versions."),
+               "LD_r" = "Correlation with the next selected variant (GCTA-COJO only).",
+               "Marginal_GWS" = paste0(
+                 "Whether the variant is also genome-wide significant in the marginal GWAS (P < 5e-8). ",
+                 "A signal significant only jointly (often with a joint effect far larger than its ",
+                 "marginal one) can be an artefact of LD differences between the GWAS sample and the ",
+                 "LD reference panel, so these rows are flagged and hidden by default; untick the box ",
+                 "above the table to show them (highlighted).")))
       } else {
         items <- c(list(
           "Method (LD-based clumping)" = paste0(
@@ -854,12 +899,21 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       p_idx  <- match("P", names(d)) - 1L
       ng_idx <- match("NearestGene", names(d)) - 1L
       last   <- ncol(d) - 1L
+      # Exponent-format P (and COJO's joint pJ); shade COJO rows flagged as not
+      # marginally genome-wide significant (visible when the hide toggle is off).
+      exp_idx <- c(p_idx, match("pJ", names(d)) - 1L)
+      exp_idx <- exp_idx[!is.na(exp_idx)]
+      flag_idx <- match("Marginal_GWS", names(d)) - 1L
       js <- c(
         "function(row, data, displayNum, index){",
-        sprintf("  var x = data[%d];", p_idx),
-        sprintf("  if (x !== null && x !== '') $('td:eq(%d)', row).html((+x).toExponential(2));", p_idx),
+        unlist(lapply(exp_idx, function(i) c(
+          sprintf("  var x%d = data[%d];", i, i),
+          sprintf("  if (x%d !== null && x%d !== '') $('td:eq(%d)', row).html((+x%d).toExponential(2));", i, i, i, i)))),
+        if (!is.na(flag_idx))
+          sprintf("  if (data[%d] === 'No') $('td', row).css('background-color', '#fff3cd');", flag_idx),
         "}"
       )
+      cap <- attr(d, "cojo_caption")
 
       # Row selection drives the locus plot, which is only meaningful under LD
       # clumping; disable selection entirely for COJO (a hint above points users
@@ -867,6 +921,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       sel <- if (identical(input$clumping_type, "ld_clumping"))
         list(mode = 'single', target = 'row') else 'none'
       datatable(d, rownames = F, width = 7,
+        caption = if (!is.null(cap)) htmltools::tags$caption(style = "caption-side: top; color: #2c3e50;", cap),
         selection = sel,
         options = list(
           rowCallback = JS(js),

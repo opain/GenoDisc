@@ -44,6 +44,14 @@ fx_panels <- function() data.frame(Type = "Expression", Software = "FUSION",
   Panel = c("Blood (GTEx)", "Brain - Cortex (GTEx)"), N_indiv = c(500, 200),
   N_gene = c(5000, 4000), stringsAsFactors = FALSE)
 
+# COJO table as packaged by process_cojo.R: marginal BETA/SE/P plus joint
+# bJ/bJ_se/pJ. rs2 is jointly but not marginally genome-wide significant.
+fx_cojo <- function() data.frame(CHR = c(1, 1, 2), BP = c(100, 5000000, 300),
+  SNP = c("rs1", "rs2", "rs3"), A1 = "A", A2 = "G",
+  BETA = c(0.05, 0.002, -0.04), SE = c(0.007, 0.006, 0.006), P = c(1e-10, 0.3, 1e-9),
+  bJ = c(0.049, 0.08, -0.039), bJ_se = c(0.007, 0.012, 0.006), pJ = c(2e-10, 1e-12, 3e-8),
+  NearestGene = c("GENEA", "GENEB", "GENEC"), stringsAsFactors = FALSE)
+
 # A full EUR GWAS exercising h2 (LDSC), clump, MAGMA, TWAS (with sig + coloc),
 # plus a present-but-empty SMR block and an absent (not-run) cojo block.
 fx_gwas_full <- function() list(
