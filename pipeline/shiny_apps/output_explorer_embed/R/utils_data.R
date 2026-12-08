@@ -712,6 +712,28 @@ build_tissue_data <- function(gd, gwas) {
   d[order(d$P), ]
 }
 
+#' Build BrainSpan developmental-stage enrichment data
+#'
+#' Reads MAGMA BrainSpan gene-property results (packaged under
+#' tissue$brainspan$<type>). Columns mirror build_tissue_data() (the label is
+#' put in `Tissue` so build_tissue_plot() can be reused) plus `Order`
+#' (developmental order, 1 = earliest).
+#'
+#' @param type 'stage' (11 developmental stages) or 'age' (29 ages)
+#' @return data.frame in developmental order, or NULL if absent
+build_brainspan_data <- function(gd, gwas, type = "stage") {
+  bs <- safe_access(safe_access(gd_read(gd, gwas, "tissue"), "brainspan"), type)
+  if (is.null(bs) || is.null(bs$res) || nrow(bs$res) == 0) return(NULL)
+  d <- as.data.frame(bs$res)
+  keep <- if (is.null(bs$keep)) character(0) else bs$keep
+  d$Tissue    <- d$Label
+  d$Retained  <- d$Label %in% keep
+  d$FDR_Sig   <- d$P.FDR < 0.05
+  d$Nom_Sig   <- d$P     < 0.05
+  d$negLog10P <- -log10(d$P)
+  d[order(d$Order), ]
+}
+
 #' Build CMAP per-MOA enrichment summary data
 build_cmap_moa_summary_data <- function(gd, gwas) {
   d <- safe_access(gd_read(gd, gwas, "tx/cmap"), "moa")

@@ -93,6 +93,7 @@ gcsc_tissues: ["Whole_Blood"]
 
 # MAGMA tissue-specific + conditional tissue enrichment (GTEx v8)
 tissue_magma: T
+brainspan_magma: T
 
 # MAGMA gene-set x tissue interaction analysis (uses the two GMTs in resources/data/msigdb)
 pathway_gmt_dir: resources/data/msigdb

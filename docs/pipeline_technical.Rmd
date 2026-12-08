@@ -471,6 +471,20 @@ Results are stored in `{outdir}/results/{gwas}/magma/`.
 
 ***
 
+## MAGMA developmental-stage enrichment (BrainSpan)
+
+Enabled with `brainspan_magma: T` (requires the MAGMA gene-level analysis). This tests whether GWAS-associated genes are preferentially expressed at particular stages of brain development, following FUMA (Watanabe et al. 2017). The data are BrainSpan developmental-transcriptome gene-level RPKM (`genes_matrix_csv.zip`: 524 samples, 52,376 genes, primary ID Ensembl). They are processed by `scripts/prep_brainspan_exp.R` (rules `download_brainspan` and `prep_brainspan_exp`) exactly as described in the FUMA tutorial:
+
+- **Labels.** Each sample is labelled two ways. The first is its age: 29 ages, after excluding ages with fewer than 3 samples (25 and 35 pcw). The second is one of 11 general developmental stages: early prenatal (8–12 pcw), early mid-prenatal (13–18 pcw), late mid-prenatal (19–24 pcw), late prenatal (25–38 pcw), early infancy (0–5 months), late infancy (6–11 months), early childhood (1–5 years), late childhood (6–11 years), adolescence (12–19 years), young adulthood (20–39 years) and middle adulthood (40+ years).
+- **Gene filter.** Separately for each label set, a gene is kept if its average RPKM within a label is > 1 for at least one label. This keeps 21,001 genes for ages (identical to FUMA) and 19,599 for stages (FUMA reports 19,601; FUMA does not publish its exact age-to-stage boundaries).
+- **Covariates.** RPKM is winsorised at 50. The covariate for each label is the average of log2(RPKM + 1) across that label's samples, plus an `Average` column across all labels. Genes are mapped to Entrez IDs using BrainSpan's annotation and restricted to the MAGMA gene locations.
+
+Each label set is tested with MAGMA gene-property analysis (`--gene-covar ... --model direction-covar=greater condition-hide=Average`, rule `magma_brainspan_spec`). The FDR-significant labels then go through the same conditional step-down analysis as tissues (above; rule `magma_brainspan_conditional`, reusing `scripts/magma_tissue_conditional.R`), so that independently enriched stages and ages can be identified. Adjacent ages are often highly collinear. When the lead label cannot be conditioned on (MAGMA reports collinearity with `Average`), it is retained and the step-down moves on to the next label.
+
+Outputs: `{outdir}/results/{gwas}/magma/magma_brainspan_{stage,age}.gsa.out` and `magma_brainspan_{stage,age}_conditional.indep.txt`. In the results bundle they are stored under `tissue/brainspan/{stage,age}` and shown in the viewer's Enrichment → Developmental stage tab.
+
+***
+
 ## MAGMA gene-set × tissue interaction
 
 When `magma_interaction.enabled: true`, the pipeline runs a post-hoc gene-set × tissue interaction analysis (`magma_gene_set_by_tissue_interaction` rule) that asks, for each gene set, whether its GWAS enrichment is driven by genes expressed in particular GTEx tissues rather than being uniform across tissues. Because MAGMA's interaction model has a hard gene-set-size floor, only sets with at least `min_set_size` genes (default 100; a floor of 25 is enforced) are tested.

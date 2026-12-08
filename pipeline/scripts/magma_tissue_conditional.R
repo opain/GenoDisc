@@ -9,7 +9,13 @@ option_list = list(
   make_option("--gwas", action="store", default=NA, type='character',
               help="GWAS ID [required]"),
   make_option("--config_file", action="store", default=NA, type='character',
-              help="config file [required]")
+              help="config file [required]"),
+  make_option("--gsa", action="store", default=NA, type='character',
+              help="MAGMA gene-property results (.gsa.out) [default: GTEx tissue results]"),
+  make_option("--covar", action="store", default=NA, type='character',
+              help="MAGMA --gene-covar file used for --gsa [default: GTEx v8 tissue file]"),
+  make_option("--out_prefix", action="store", default=NA, type='character',
+              help="Output prefix for .log/.indep.txt [default: <outdir>/results/<gwas>/magma/magma_tissue_conditional]")
 )
 
 # Parse parameters from command line
@@ -32,7 +38,14 @@ config_file<-readLines(opt$config_file)
 outdir<-gsub('outdir: ','',config_file[grepl('^outdir:',config_file)])
 resdir <- read_param(config = opt$config_file, param = 'resdir', return_obj = F)
 
-sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = F)
+# Inputs/outputs default to the GTEx tissue analysis; other gene-property analyses
+# (e.g. BrainSpan developmental stages) pass their own.
+if(is.na(opt$gsa)) opt$gsa <- paste0(outdir,"/results/",opt$gwas,'/magma/magma_tissue_spec.gsa.out')
+if(is.na(opt$covar)) opt$covar <- paste0(resdir, "/data/gtex/GTEx_v8_tissue.tsv")
+if(is.na(opt$out_prefix)) opt$out_prefix <- paste0(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional')
+log_file <- paste0(opt$out_prefix, '.log')
+
+sink(file = log_file, append = F)
 cat(
   '#################################################################
 # magma_tissue_conditional.R
@@ -47,7 +60,7 @@ cat('Analysis started at',as.character(start.time),'\n')
 sink()
 
 # Read in the MAGMA gene property enrichment results
-property_enrich<-fread(cmd=paste0("grep -v '^#' ",outdir,"/results/",opt$gwas,'/magma/magma_tissue_spec.gsa.out'))
+property_enrich<-fread(cmd=paste0("grep -v '^#' ",opt$gsa))
 
 # Insert FULL_NAME column if not present
 if(all(names(property_enrich) != 'FULL_NAME')){
@@ -58,14 +71,14 @@ if(all(names(property_enrich) != 'FULL_NAME')){
 property_enrich$P.FDR<-p.adjust(property_enrich$P, method = 'fdr')
 property_enrich<-property_enrich[property_enrich$P.FDR <= 0.05,]
 
-sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = T)
+sink(file = log_file, append = T)
 cat(paste0(nrow(property_enrich)," properties are FDR significant\n"))
 sink()
 
 # If more than 1 sig set, perform conditional analysis
 if(nrow(property_enrich) > 1){
     
-    sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = T)
+    sink(file = log_file, append = T)
     cat(paste0("Performing conditional analysis...\n"))
     sink()
 
@@ -73,7 +86,7 @@ if(nrow(property_enrich) > 1){
     tmp_folder<-tempdir()
     
     # Read in property file
-    property_annot<-fread(paste0(resdir, "/data/gtex/GTEx_v8_tissue.tsv"))
+    property_annot<-fread(opt$covar)
 
     # Subset property file to contain enriched properties
     property_annot<-property_annot[,names(property_annot) %in% c('entrez',property_enrich$FULL_NAME,'Average'), with=F]
@@ -103,9 +116,14 @@ if(nrow(property_enrich) > 1){
         ), intern = T)
         
         if(any(grepl('ERROR - running gene-level regression: could not invert design matrix of conditioned-on variables; variables are collinear with each other', log))){
-            print(log)
-            print('ERROR: There was too much multicolinearity between sets.')
-            q()
+            # The lead property cannot be conditioned on (collinear with Average). Previously
+            # the script quit here without writing .indep.txt (so nothing was marked
+            # independent). Instead keep the lead and move on to the next property.
+            sink(file = log_file, append = T)
+            cat(paste0("WARNING: ", property_i, " is collinear with the conditioned-on variables; retained without conditioning on it.\n"))
+            sink()
+            i<-i+1
+            next
         }
         
         # Read in the results
@@ -128,7 +146,7 @@ if(nrow(property_enrich) > 1){
             cond_res$R2_ratio[cond_res$FULL_NAME == j] <- marg_chisq / lead_chisq
         }
         
-        sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = T)
+        sink(file = log_file, append = T)
         cat(paste0("Done!\n"))
         cat(paste0(nrow(property_indep), " independent properties remain.\n"))
         sink()
@@ -149,9 +167,9 @@ if(nrow(property_enrich) > 1){
     }
     
     # Save file listing significant and independent property
-    write.table(property_indep$FULL_NAME, paste0(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.indep.txt'), row.names=F, col.names=F, quote=F)
+    write.table(property_indep$FULL_NAME, paste0(opt$out_prefix,'.indep.txt'), row.names=F, col.names=F, quote=F)
                 
-    sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = T)
+    sink(file = log_file, append = T)
     cat(paste0("Done!\n"))
     cat(paste0(nrow(property_indep), " independent properties remain.\n"))
     sink()
@@ -160,23 +178,23 @@ if(nrow(property_enrich) > 1){
 
 # If 1 sig set, no conditional analysis required
 if(nrow(property_enrich) == 1){
-    sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = T)
+    sink(file = log_file, append = T)
     cat(paste0("No conditional analysis required.\n"))
     sink()
 
     # Save file listing significant and independent properties
-    write.table(property_enrich$FULL_NAME, paste0(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.indep.txt'), row.names=F, col.names=F, quote=F)
+    write.table(property_enrich$FULL_NAME, paste0(opt$out_prefix,'.indep.txt'), row.names=F, col.names=F, quote=F)
 }
 
 if(nrow(property_enrich) == 0){
-    sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = T)
+    sink(file = log_file, append = T)
     cat(paste0("No conditional analysis required.\n"))
     sink()
 }
   
 end.time <- Sys.time()
 time.taken <- end.time - start.time
-sink(file = paste(outdir,"/results/",opt$gwas,'/magma/magma_tissue_conditional.log',sep=''), append = T)
+sink(file = log_file, append = T)
 cat(paste0('Analysis finished at ',as.character(end.time),'\n'))
 cat(paste0('Analysis duration was ',as.character(round(time.taken,2)),attr(time.taken, 'units'),'\n'))
 sink()

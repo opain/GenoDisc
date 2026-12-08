@@ -126,6 +126,9 @@ if config["twas_gsea_cmap"] == "T":
 if config["tissue_magma"] == "T":
     myoutput.append(expand("{outdir}/results/{gwas}/magma/magma_property_conditional.done", gwas=gwas_list_df['name'], outdir={outdir}))
 
+if config.get("brainspan_magma", "F") == "T":
+    myoutput.append(expand("{outdir}/results/{gwas}/magma/magma_brainspan_{bs_type}_conditional.done", gwas=gwas_list_df['name'], outdir={outdir}, bs_type=['stage', 'age']))
+
 if config["gcsc"] == "T":
     myoutput.append(expand("{outdir}/results/{gwas}/gcsc/{gwas}_drugtargetor_gcsc_res_atc.csv", gwas=gwas_list_df_eur['name'], outdir={outdir}))
 

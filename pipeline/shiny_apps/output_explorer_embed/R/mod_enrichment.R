@@ -75,6 +75,9 @@ build_tissue_plot <- function(d, sort_choice = "significance",
   # Alphabetical: A at top, Z at bottom → reverse-alphabetical factor order.
   if (identical(sort_choice, "alphabetical")) {
     d <- d[order(as.character(d$Tissue), decreasing = TRUE), ]
+  } else if (identical(sort_choice, "developmental") && "Order" %in% names(d)) {
+    # Developmental order (BrainSpan): earliest at the top.
+    d <- d[order(d$Order, decreasing = TRUE), ]
   } else {
     d <- d[order(d$negLog10P), ]
   }
@@ -591,6 +594,7 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
     .render_enrichment_picker("atc_single_gwas_ui",  "atc_single_gwas")
     .render_enrichment_picker("cmap_single_gwas_ui", "cmap_single_gwas")
     .render_enrichment_picker("pathway_single_gwas_ui", "pathway_single_gwas")
+    .render_enrichment_picker("bs_single_gwas_ui", "bs_single_gwas")
 
     # Hide the "Multi-GWAS" sub-tab under each Drug / ATC / CMap
     # panel when the bundle has only one GWAS — the cross-trait
@@ -632,7 +636,8 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
     # other widgets via updateSelectInput. `ignoreInit = TRUE`
     # keeps the initial default from bouncing around.
     .enrichment_picker_ids <- c("drug_single_gwas", "atc_single_gwas",
-                                "cmap_single_gwas", "pathway_single_gwas")
+                                "cmap_single_gwas", "pathway_single_gwas",
+                                "bs_single_gwas")
     for (id in .enrichment_picker_ids) {
       local({
         this_id <- id
@@ -774,7 +779,14 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
           "BETA" = "Tissue-specific expression enrichment effect size.",
           "SE" = "Standard error of BETA.",
           "P" = lg_p, "P.FDR" = lg_pfdr,
-          "Retained" = "TRUE = the tissue is kept after conditional analysis, because it still shows independent enrichment (conditional P < 0.05) or is too collinear with a more significant tissue to distinguish.")
+          "Retained" = "TRUE = the tissue is kept after conditional analysis, because it still shows independent enrichment (conditional P < 0.05) or is too collinear with a more significant tissue to distinguish."),
+        brainspan = list(
+          "Label" = "BrainSpan developmental stage or age (post-conception weeks, months or years).",
+          "N Gene" = "Number of genes used in the test for this stage/age.",
+          "BETA" = "Stage/age-specific expression enrichment effect size (conditioned on the average across all stages/ages).",
+          "SE" = "Standard error of BETA.",
+          "P" = lg_p, "P.FDR" = lg_pfdr,
+          "Retained" = "TRUE = kept after conditional analysis, because it still shows independent enrichment (conditional P < 0.05) or is too collinear with a more significant stage/age to distinguish.")
       )
       gd_legend(items, heading = "Column guide")
     }
@@ -1263,8 +1275,102 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
         }
       }
 
+      # Build Developmental stage tab (MAGMA BrainSpan gene-property enrichment).
+      # Single-GWAS view; with >=2 GWAS a GWAS picker selects which one is shown.
+      brainspan_tab <- NULL
+      if (isTRUE(cf$brainspan_magma)) {
+        bs_any <- !is.null(build_brainspan_data(gwas_data(), parent_selected_gwas(), "stage")) ||
+                  !is.null(build_brainspan_data(gwas_data(), parent_selected_gwas(), "age"))
+        if (bs_any || in_compare) {
+          brainspan_tab <- tabPanel(
+            title = "Developmental stage", br(),
+            p("MAGMA gene-property enrichment across brain developmental stages using BrainSpan RNA-seq (as in FUMA): each label's average log2(RPKM+1) expression is tested, conditioning on the average across all labels. Results are shown for 11 general developmental stages or 29 ages. Filled teal dots are FDR-significant; a small inner white dot means the stage/age is ", tags$em("independent"), " in the conditional analysis (same criteria as the Tissue tab; see the ", tags$a(href = "https://opain.github.io/GenoDisc/pipeline_technical.html#magma-tissue-enrichment", target = "_blank", "technical docs"), ")."),
+            uiOutput(ns("bs_single_gwas_ui")),
+            hr(),
+            tags$details(class = "gd-details", open = NA,
+              tags$summary("Filter data"),
+              tags$div(class = "gd-details-body",
+                fluidRow(
+                  column(4,
+                    radioButtons(ns("bs_type"), "Labels:",
+                                 choices = c("11 developmental stages" = "stage",
+                                             "29 ages" = "age"),
+                                 selected = "stage")
+                  ),
+                  column(4,
+                    selectInput(ns("sort_bs"), "Sort by:",
+                                choices = c("Developmental order" = "developmental",
+                                            "Significance" = "significance"),
+                                selected = "developmental")
+                  ),
+                  column(4,
+                    radioButtons(ns("conf_only_bs"),
+                                 "Show FDR-significant only :",
+                                 choices = c("True" = T, "False" = F),
+                                 selected = F)
+                  )
+                )
+              )
+            ),
+            tags$details(class = "gd-details",
+              tags$summary("Plot options"),
+              tags$div(class = "gd-details-body",
+                fluidRow(
+                  column(4,
+                    textInput(ns("plot_title_bs"), "Plot title (optional):", value = ""),
+                    selectInput(ns("plot_theme_bs"), "Theme:",
+                                choices = c("Black & white" = "bw", "Minimal" = "minimal",
+                                            "Classic" = "classic", "Light" = "light"),
+                                selected = "bw")
+                  ),
+                  column(4,
+                    sliderInput(ns("plot_font_size_bs"), "Font size (pt):",
+                                min = 8, max = 20, value = 14, step = 1),
+                    sliderInput(ns("plot_point_size_bs"), "Point size:",
+                                min = 1, max = 8, value = 5, step = 1)
+                  ),
+                  column(4,
+                    selectInput(ns("dl_format_bs"), "Download format:",
+                                choices = c("PNG" = "png", "PDF" = "pdf", "SVG" = "svg"),
+                                selected = "png"),
+                    selectInput(ns("dl_units_bs"), "Units:",
+                                choices = .dl_units_choices, selected = "in"),
+                    numericInput(ns("dl_width_bs"), "Width:",
+                                 value = 8, min = 2, max = 40, step = 0.5),
+                    numericInput(ns("dl_height_bs"), "Height:",
+                                 value = 7, min = 2, max = 40, step = 0.5),
+                    conditionalPanel(
+                      condition = sprintf("input['%s'] == 'png'", ns("dl_format_bs")),
+                      numericInput(ns("dl_dpi_bs"), "Resolution (DPI, PNG only):",
+                                   value = 300, min = 72, max = 600, step = 25)
+                    ),
+                    downloadButton(ns("download_plot_bs"), "Download plot")
+                  )
+                )
+              )
+            ),
+            br(),
+            tags$div(style = "max-width: 900px;",
+              plotOutput(ns("tx_bs_plot"), height = "700px")
+            ),
+            gd_legend(list(
+              "X-axis" = "-log10(p-value) for stage/age-specific expression enrichment; further right = stronger.",
+              "Y-axis" = "BrainSpan developmental stage or age, in developmental order (earliest at top) or by significance.",
+              "Filled teal dot" = "FDR-significant (P.FDR < 0.05).",
+              "Inner white dot (black outline)" = "Independent in the conditional analysis.",
+              "Teal dot with inner white dot" = "FDR-significant and independent in the conditional analysis."
+            ), heading = "How to read this plot"),
+            br(),
+            fluidRow(column(width = 8, dataTableOutput(ns("tx_bs_table")))),
+            enr_legend("brainspan"),
+            br()
+          )
+        }
+      }
+
       outer_tabs <- list()
       if (!is.null(tissue_tab)) outer_tabs <- c(outer_tabs, list(tissue_tab))
+      if (!is.null(brainspan_tab)) outer_tabs <- c(outer_tabs, list(brainspan_tab))
       if (drug_targetor_available) {
         # Drug Targetor: Drug + ATC are top-level inner sub-tabs; each
         # exposes Single-GWAS and Multi-GWAS as its own inner sub-tabs
@@ -2977,6 +3083,100 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
         tmp,
         rownames = FALSE, selection = "none",
         options = list(
+          rowCallback = JS(js),
+          columnDefs = list(
+            list(className = 'dt-center', targets = '_all'),
+            list(width = '60px', targets = 4:5)
+          )
+        ),
+        escape = FALSE
+      )
+    })
+
+    #######
+    # BrainSpan developmental-stage enrichment (MAGMA gene-property + conditional)
+    #######
+
+    tx_bs_data_filtered <- reactive({
+      req(gwas_data(), selected_gwas())
+      d <- build_brainspan_data(gwas_data(), selected_gwas(), input$bs_type %||% "stage")
+      if (is.null(d)) return(NULL)
+      if (isTRUE(as.logical(input$conf_only_bs))) d <- d[which(d$FDR_Sig), ]
+      d
+    })
+
+    .bs_plot <- function() {
+      build_tissue_plot(
+        d = tx_bs_data_filtered(),
+        sort_choice = input$sort_bs %||% "developmental",
+        font_size = input$plot_font_size_bs %||% 14,
+        point_size = input$plot_point_size_bs %||% 5,
+        theme_fn = enr_theme_fn(input$plot_theme_bs),
+        title = input$plot_title_bs %||% ""
+      )
+    }
+
+    output$tx_bs_plot <- renderPlot({
+      d <- tx_bs_data_filtered()
+      shiny::validate(shiny::need(!is.null(d) && nrow(d) > 0,
+                    "No BrainSpan developmental-stage results to show for this GWAS."))
+      .bs_plot()
+    })
+
+    dl_units_prev_bs <- reactiveVal("in")
+    dl_units_auto_convert(input, session,
+                           units_id = "dl_units_bs",
+                           width_id = "dl_width_bs",
+                           height_id = "dl_height_bs",
+                           prev_val = dl_units_prev_bs,
+                           dpi_id   = "dl_dpi_bs",
+                           default_dpi = 300)
+
+    output$download_plot_bs <- downloadHandler(
+      filename = function() {
+        sprintf("brainspan_%s_enrichment_%s.%s",
+                input$bs_type %||% "stage",
+                format(Sys.time(), "%Y%m%d_%H%M%S"),
+                input$dl_format_bs %||% "png")
+      },
+      content = function(file) {
+        p <- .bs_plot()
+        if (is.null(p)) {
+          grDevices::png(file, width = 4, height = 1, units = "in", res = 96)
+          grid::grid.text("Nothing to plot.")
+          grDevices::dev.off()
+          return(invisible())
+        }
+        open_plot_device(file,
+          fmt   = input$dl_format_bs %||% "png",
+          w     = input$dl_width_bs  %||% 8,
+          h     = input$dl_height_bs %||% 7,
+          units = input$dl_units_bs  %||% "in",
+          dpi   = input$dl_dpi_bs    %||% 300)
+        print(p)
+        grDevices::dev.off()
+      }
+    )
+
+    output$tx_bs_table <- renderDataTable({
+      d <- tx_bs_data_filtered()
+      if (is.null(d) || nrow(d) == 0) return(NULL)
+      js <- c(
+        "function(row, data, displayNum, index){",
+        "  var x = data[4];",
+        "  $('td:eq(4)', row).html(x.toExponential(2));",
+        "  var y = data[5];",
+        "  $('td:eq(5)', row).html(y.toExponential(2));",
+        "}"
+      )
+      tmp <- d[, c("Label", "N Gene", "BETA", "SE", "P", "P.FDR", "Retained")]
+      tmp$BETA <- round(tmp$BETA, 3)
+      tmp$SE   <- round(tmp$SE, 3)
+      datatable(
+        tmp,
+        rownames = FALSE, selection = "none",
+        options = list(
+          pageLength = 30,
           rowCallback = JS(js),
           columnDefs = list(
             list(className = 'dt-center', targets = '_all'),

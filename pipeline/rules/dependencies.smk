@@ -913,6 +913,45 @@ rule prep_tissue_exp:
     "Rscript --vanilla {workflow.basedir}/scripts/prep_tissue_exp.R --pipeline_dir {workflow.basedir} --resdir {params.resdir} > {log} 2>&1"
 
 ####
+# Download and format BrainSpan developmental expression (FUMA-consistent covariates)
+####
+
+rule download_brainspan:
+  output:
+    f"{resdir}/data/brainspan/genes_matrix_csv.zip"
+  params:
+    resdir=resdir
+  benchmark:
+    f"{resdir}/benchmarks/download_brainspan.tsv"
+  conda:
+    "../envs/main.yaml"
+  log:
+    f"{resdir}/logs/download_brainspan.log"
+  shell:
+    "(mkdir -p {params.resdir}/data/brainspan; \
+    wget -O {output}.tmp https://www.brainspan.org/api/v2/well_known_file_download/267666525; \
+    echo 'a35f79af580e4bde5bdfa00e6482885f  {output}.tmp' | md5sum -c - && mv {output}.tmp {output}) > {log} 2>&1"
+
+rule prep_brainspan_exp:
+  input:
+    zip=rules.download_brainspan.output,
+    gene_loc=ancient(rules.download_magma_gene_loc.output)
+  output:
+    f"{resdir}/data/brainspan/BrainSpan_dev_stage.tsv",
+    f"{resdir}/data/brainspan/BrainSpan_age.tsv",
+    f"{resdir}/data/brainspan/BrainSpan_labels.tsv"
+  params:
+    resdir=resdir
+  benchmark:
+    f"{resdir}/benchmarks/prep_brainspan_exp.tsv"
+  conda:
+    "../envs/main.yaml"
+  log:
+    f"{resdir}/logs/prep_brainspan_exp.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/prep_brainspan_exp.R --zip {input.zip} --gene_loc {input.gene_loc} --out_dir {params.resdir}/data/brainspan > {log} 2>&1"
+
+####
 # Download software required for TWAS-related analysis
 ####
 
@@ -1975,7 +2014,7 @@ if config.get("sumher", "F") == "T":
                ldakpop=['gbr', 'eas', 'sas', 'afr']))
 
 # MAGMA
-if config["magma_gene"] == "T" or config["magma_drugtargetor"] == "T" or config["tissue_magma"] == "T":
+if config["magma_gene"] == "T" or config["magma_drugtargetor"] == "T" or config["tissue_magma"] == "T" or config.get("brainspan_magma", "F") == "T":
     resource_inputs.append(rules.magma_annot.output)
 
 if config["magma_drugtargetor"] == "T":
@@ -1986,6 +2025,9 @@ if config["magma_drugtargetor"] == "T":
 
 if config["tissue_magma"] == "T":
     resource_inputs.append(rules.prep_tissue_exp.output)
+
+if config.get("brainspan_magma", "F") == "T":
+    resource_inputs.append(rules.prep_brainspan_exp.output)
 
 if magma_interaction_enabled:
     resource_inputs.append(rules.prep_tissue_exp.output)

@@ -141,7 +141,7 @@ REBUILD_REF=(
 
 # Shared data/ subdirectories (symlink to common/).
 SHARED_DATA=(
-  GCSC MetaBrain alphamissense atc banner_twas biomart csq drug_targetor
+  GCSC MetaBrain alphamissense atc banner_twas biomart brainspan csq drug_targetor
   eqtlgen glist-hg19 gtex ld_scores ldsc liftover msigdb pops psychencode_smr
   recomb_maps rosmap_twas sbayesrc_annot sbayesrc_r_ref sbayesrc_ref
   secondary_gwas sumher_tagging

@@ -1636,6 +1636,39 @@ read_magma_tissue<-function(config, gwas, type){
   return(dat)
 }
 
+# BrainSpan developmental gene-property enrichment (type = 'stage' | 'age').
+# Returns list(res = data.table(Label, Order, N Gene, BETA, SE, P, P.FDR), keep = labels
+# independent after the conditional analysis), or NULL if not run.
+read_magma_brainspan<-function(config, gwas, type){
+
+  outdir <- read_param(config = config, param = 'outdir', return_obj = F)
+  resdir <- read_param(config = config, param = 'resdir', return_obj = F)
+
+  flag <- tryCatch(read_param(config = config, param = 'brainspan_magma', return_obj = F), error = function(e) 'F')
+  if(is.null(flag) || length(flag) == 0 || flag != "T") return(NULL)
+
+  gsa_out_path<-paste0(outdir,"/results/",gwas,'/magma/magma_brainspan_',type,'.gsa.out')
+  if(!file.exists(gsa_out_path)) return(NULL)
+
+  res<-fread(cmd=paste0("grep -v '^#' ",gsa_out_path))
+  if(all(names(res) != 'FULL_NAME')) res$FULL_NAME<-res$VARIABLE
+  res$P.FDR<-p.adjust(res$P, method = 'fdr')
+
+  labels<-fread(paste0(resdir, '/data/brainspan/BrainSpan_labels.tsv'))
+  labels<-labels[labels$type == type,]
+  res<-merge(res, labels, by.x='FULL_NAME', by.y='variable')
+  res<-res[order(res$order), c('label','order','NGENES','BETA','SE','P','P.FDR'), with=F]
+  names(res)<-c('Label','Order','N Gene','BETA','SE','P','P.FDR')
+
+  indep_file<-paste0(outdir,"/results/",gwas,'/magma/magma_brainspan_',type,'_conditional.indep.txt')
+  keep<-character(0)
+  if(file.exists(indep_file) && file.size(indep_file) > 0){
+    keep<-labels$label[labels$variable %in% fread(indep_file, header=F)$V1]
+  }
+
+  list(res=res, keep=keep)
+}
+
 # ---- PoPS / coding annotation / CALDERA blocks ------------------------------
 
 # PoPS gene prioritisation: per-gene ENSGID + PoPS_Score (+ symbol via biomart),

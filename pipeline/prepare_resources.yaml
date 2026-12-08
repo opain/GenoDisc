@@ -48,6 +48,7 @@ twas_panel_herv: T            # -> HERV FUSION weights
 magma_gene: T
 magma_drugtargetor: T
 tissue_magma: T
+brainspan_magma: T
 
 # TWAS - PsychENCODE
 twas_panel_psychencode: T

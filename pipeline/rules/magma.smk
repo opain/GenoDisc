@@ -300,3 +300,58 @@ rule magma_tissue_conditional:
 
 rule magma_tissue_conditional_all:
   input: expand(f"{outdir}/results/{{gwas}}/magma/magma_property_conditional.done", gwas=gwas_list_df_eur['name'])
+
+# BrainSpan developmental gene-property enrichment (FUMA-consistent): bs_type is
+# 'stage' (11 general developmental stages) or 'age' (29 ages).
+BRAINSPAN_COVAR = {'stage': 'BrainSpan_dev_stage.tsv', 'age': 'BrainSpan_age.tsv'}
+
+rule magma_brainspan_spec:
+  input:
+    "{outdir}/results/{gwas}/magma/magma_gene_level.genes.raw",
+    f"{resdir}/data/brainspan/BrainSpan_dev_stage.tsv",
+    f"{resdir}/data/brainspan/BrainSpan_age.tsv"
+  output:
+    "{outdir}/results/{gwas}/magma/magma_brainspan_{bs_type}.gsa.out"
+  wildcard_constraints:
+    bs_type="stage|age"
+  benchmark:
+    "{outdir}/benchmarks/magma_brainspan_spec_{bs_type}_{gwas}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir,
+    covar=lambda w: f"{resdir}/data/brainspan/{BRAINSPAN_COVAR[w.bs_type]}"
+  log:
+    "{outdir}/logs/magma_brainspan_spec_{bs_type}-{gwas}.log"
+  shell:
+    "{params.resdir}/software/magma/magma \
+      --gene-results {outdir}/results/{wildcards.gwas}/magma/magma_gene_level.genes.raw \
+      --gene-covar {params.covar} \
+      --model direction-covar=greater condition-hide=Average \
+      --out {outdir}/results/{wildcards.gwas}/magma/magma_brainspan_{wildcards.bs_type} > {log} 2>&1"
+
+# Conditional analysis of BrainSpan labels (same step-down as tissues)
+rule magma_brainspan_conditional:
+  input:
+    "{outdir}/results/{gwas}/magma/magma_brainspan_{bs_type}.gsa.out",
+    f"{workflow.basedir}/scripts/magma_tissue_conditional.R"
+  output:
+    touch("{outdir}/results/{gwas}/magma/magma_brainspan_{bs_type}_conditional.done")
+  wildcard_constraints:
+    bs_type="stage|age"
+  benchmark:
+    "{outdir}/benchmarks/magma_brainspan_conditional_{bs_type}_{gwas}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    config_file= config['config_file'],
+    covar=lambda w: f"{resdir}/data/brainspan/{BRAINSPAN_COVAR[w.bs_type]}"
+  log:
+    "{outdir}/logs/magma_brainspan_conditional_{bs_type}-{gwas}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/magma_tissue_conditional.R --pipeline_dir {workflow.basedir} \
+      --config_file {params.config_file} \
+      --gwas {wildcards.gwas} \
+      --gsa {input[0]} \
+      --covar {params.covar} \
+      --out_prefix {outdir}/results/{wildcards.gwas}/magma/magma_brainspan_{wildcards.bs_type}_conditional > {log} 2>&1"

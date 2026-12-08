@@ -75,6 +75,7 @@ parse_config_flags <- function(config) {
   pathway <- any(magma_pathway, twas_gsea_pathway)
 
   tissue_magma <- flag(config, "tissue_magma")
+  brainspan_magma <- flag(config, "brainspan_magma")
 
   # Composite flags
   mol_assoc <- any(magma_gene,
@@ -159,6 +160,7 @@ parse_config_flags <- function(config) {
     twas_gsea_pathway = twas_gsea_pathway,
     pathway = pathway,
     tissue_magma = tissue_magma,
+    brainspan_magma = brainspan_magma,
     mol_assoc = mol_assoc,
     metabrain = metabrain,
     smr_expression = smr_expression,

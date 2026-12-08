@@ -289,6 +289,9 @@ gcsc_tissues: []
 # MAGMA tissue enrichment
 tissue_magma: F
 
+# MAGMA developmental-stage enrichment (BrainSpan; 11 stages + 29 ages, FUMA-consistent)
+brainspan_magma: F
+
 ############
 # Effector-gene prioritisation & credible-set coding annotation
 ############

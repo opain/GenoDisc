@@ -482,6 +482,14 @@ for(gwas_i in gwas_list$name){
 
   tissue$specific<-read_magma_tissue(config=opt$config, gwas=gwas_i, type='specific')
 
+  ######
+  # BrainSpan developmental stages / ages
+  ######
+
+  brainspan<-list(stage=read_magma_brainspan(config=opt$config, gwas=gwas_i, type='stage'),
+                  age=read_magma_brainspan(config=opt$config, gwas=gwas_i, type='age'))
+  if(!all(sapply(brainspan, is.null))) tissue$brainspan<-brainspan
+
   #################
   # Credible-set coding annotation + CALDERA effector-gene probabilities
   #################

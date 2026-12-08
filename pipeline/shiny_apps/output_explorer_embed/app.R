@@ -723,7 +723,7 @@ server <- function(input, output, session) {
     # that tab must also show when only effector analyses ran (e.g. credible-set
     # coding alone, which needs finemap but not a molecular-association method).
     toggle("Molecular Associations", cf$mol_assoc || isTRUE(cf$effector))
-    toggle("Enrichment Analysis", any(cf$magma_drugtargetor, cf$gcsc, cf$twas_gsea_drugtargetor, cf$twas_gsea_drugtargetor_nondirectional, cf$tissue_magma, cf$pathway))
+    toggle("Enrichment Analysis", any(cf$magma_drugtargetor, cf$gcsc, cf$twas_gsea_drugtargetor, cf$twas_gsea_drugtargetor_nondirectional, cf$tissue_magma, cf$brainspan_magma, cf$pathway))
 
     # Release the CSS-level hide of downstream tabs (and the preload overlay,
     # which keys off data-app-ready) only AFTER the showTab/hideTab messages from
