@@ -1259,7 +1259,7 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
             ),
             br(),
             tags$div(style = "max-width: 900px;",
-              plotOutput(ns("tx_tissue_plot"), height = "900px")
+              plotOutput(ns("tx_tissue_plot"), height = "auto")
             ),
             gd_legend(list(
               "X-axis" = "-log10(p-value) for tissue-specific expression enrichment; further right = stronger.",
@@ -1357,7 +1357,7 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
             ),
             br(),
             tags$div(style = "max-width: 900px;",
-              plotOutput(ns("tx_bs_plot"), height = "700px")
+              plotOutput(ns("tx_bs_plot"), height = "auto")
             ),
             gd_legend(list(
               "X-axis" = "-log10(p-value) for stage/age-specific expression enrichment; further right = stronger.",
@@ -3017,7 +3017,26 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
       d
     })
 
-    output$tx_tissue_plot <- renderPlot({
+    # Single-GWAS lollipop height scales with the number of rows (same
+    # per-row spacing as the multi-GWAS facet view) plus room for the
+    # legend, title and x-axis.
+    .lollipop_height <- function(d, fs) {
+      n <- if (is.null(d)) 0L else nrow(d)
+      fs <- as.numeric(fs %||% 14)
+      round(max(300, 60 + 6 * fs + 40 + max(14, 18 * fs / 14) * max(1L, n)))
+    }
+    .sync_dl_height <- function(h_px, id_suffix) {
+      u   <- input[[paste0("dl_units_", id_suffix)]] %||% "in"
+      dpi <- input[[paste0("dl_dpi_", id_suffix)]]   %||% 300
+      h   <- .convert_dim(h_px / 72, "in", u, dpi = dpi)
+      rd  <- if (identical(u, "px")) 0 else 1
+      if (is.finite(h)) updateNumericInput(session, paste0("dl_height_", id_suffix), value = round(h, rd))
+    }
+    tx_tissue_height <- reactive(.lollipop_height(tx_tissue_data_filtered(),
+                                                  input$plot_font_size_tissue))
+    observeEvent(tx_tissue_height(), .sync_dl_height(tx_tissue_height(), "tissue"))
+
+    output$tx_tissue_plot <- renderPlot(height = function() tx_tissue_height(), {
       d <- tx_tissue_data_filtered()
       if (is.null(d) || nrow(d) == 0) return(NULL)
       build_tissue_plot(
@@ -3122,7 +3141,11 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
       )
     }
 
-    output$tx_bs_plot <- renderPlot({
+    tx_bs_height <- reactive(.lollipop_height(tx_bs_data_filtered(),
+                                              input$plot_font_size_bs))
+    observeEvent(tx_bs_height(), .sync_dl_height(tx_bs_height(), "bs"))
+
+    output$tx_bs_plot <- renderPlot(height = function() tx_bs_height(), {
       d <- tx_bs_data_filtered()
       shiny::validate(shiny::need(!is.null(d) && nrow(d) > 0,
                     "No BrainSpan developmental-stage results to show for this GWAS."))
