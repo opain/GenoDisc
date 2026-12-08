@@ -19,8 +19,9 @@ cojo_lead_table <- function(d, p_thr = 5e-8, hide_marginal_nonsig = TRUE) {
   d$Marginal_GWS <- ifelse(marginal_gws, "Yes", "No")
   n_joint <- nrow(d); n_marginal <- sum(marginal_gws, na.rm = TRUE)
   if (isTRUE(hide_marginal_nonsig)) d <- d[d$Marginal_GWS == "Yes"]
+  # Marginal_GWS sits beside pJ so the flag stays in view; NearestGene last.
   cols <- c("CHR", "BP", "SNP", "A1", "A2", "BETA", "SE", "P", "bJ", "bJ_se",
-            "pJ", "LD_r", "FREQ", "REF.FREQ", "NearestGene", "Marginal_GWS")
+            "pJ", "Marginal_GWS", "LD_r", "FREQ", "REF.FREQ", "NearestGene")
   d <- d[, intersect(cols, names(d)), with = FALSE]
   d <- d[order(d$CHR, d$BP)]
   list(table = d, n_joint = n_joint, n_marginal = n_marginal,

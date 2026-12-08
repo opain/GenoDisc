@@ -344,6 +344,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
           uiOutput(ns("lead_status_message")),
           uiOutput(ns("cojo_locus_hint")),
           uiOutput(ns("cojo_hide_ui")),
+          uiOutput(ns("cojo_caption_ui")),
           dataTableOutput(ns("snp_assoc_lead_table")),
           # Nearest-gene protein-coding toggle sits with the table it affects,
           # kept apart from the locus-plot controls further down.
@@ -768,7 +769,17 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       if (!identical(input$clumping_type, "cojo_analysis")) return(NULL)
       checkboxInput(ns("cojo_hide_marginal_ns"),
                     "Hide signals not genome-wide significant in the marginal GWAS (P \u2265 5e-8)",
-                    value = TRUE)
+                    value = TRUE, width = "100%")
+    })
+
+    # COJO signal counts, shown above the table (outside it, so it wraps to the
+    # panel rather than spanning the horizontally scrolled table).
+    output$cojo_caption_ui <- renderUI({
+      req(input$clumping_type)
+      if (!identical(input$clumping_type, "cojo_analysis")) return(NULL)
+      cap <- attr(snp_assoc_lead_data(), "cojo_caption")
+      if (is.null(cap)) return(NULL)
+      p(style = "color: var(--gd-text-dim); margin: 0 0 8px 0;", cap)
     })
 
     # Under COJO the table rows aren't selectable (no locus plot); point users to
@@ -901,6 +912,8 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       last   <- ncol(d) - 1L
       # Exponent-format P (and COJO's joint pJ); shade COJO rows flagged as not
       # marginally genome-wide significant (visible when the hide toggle is off).
+      # The shade is an inset box-shadow: DT 2 paints its row stripes that way,
+      # which would cover a plain background-color; translucent for dark mode.
       exp_idx <- c(p_idx, match("pJ", names(d)) - 1L)
       exp_idx <- exp_idx[!is.na(exp_idx)]
       flag_idx <- match("Marginal_GWS", names(d)) - 1L
@@ -910,10 +923,9 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
           sprintf("  var x%d = data[%d];", i, i),
           sprintf("  if (x%d !== null && x%d !== '') $('td:eq(%d)', row).html((+x%d).toExponential(2));", i, i, i, i)))),
         if (!is.na(flag_idx))
-          sprintf("  if (data[%d] === 'No') $('td', row).css('background-color', '#fff3cd');", flag_idx),
+          sprintf("  if (data[%d] === 'No') $('td', row).css('box-shadow', 'inset 0 0 0 9999px rgba(255, 193, 7, 0.28)');", flag_idx),
         "}"
       )
-      cap <- attr(d, "cojo_caption")
 
       # Row selection drives the locus plot, which is only meaningful under LD
       # clumping; disable selection entirely for COJO (a hint above points users
@@ -921,14 +933,20 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       sel <- if (identical(input$clumping_type, "ld_clumping"))
         list(mode = 'single', target = 'row') else 'none'
       datatable(d, rownames = F, width = 7,
-        caption = if (!is.null(cap)) htmltools::tags$caption(style = "caption-side: top; color: #2c3e50;", cap),
         selection = sel,
         options = list(
+          # COJO's extra joint columns would squeeze NearestGene into a narrow,
+          # very tall column; scroll horizontally instead.
+          # autoWidth is needed for DT to honour the NearestGene width below.
+          scrollX = identical(input$clumping_type, "cojo_analysis"),
+          autoWidth = identical(input$clumping_type, "cojo_analysis"),
           rowCallback = JS(js),
           columnDefs = c(
             list(list(className = 'dt-center', targets = 0:last),
-                 list(width = '60px', targets = p_idx)),
-            if (!is.na(ng_idx)) list(list(width = '600px', targets = ng_idx)))))
+                 list(width = '60px', targets = exp_idx)),
+            if (!is.na(ng_idx)) list(list(
+              width = if (identical(input$clumping_type, "cojo_analysis")) '400px' else '600px',
+              targets = ng_idx)))))
     })
 
     snp_assoc_finemap_data <- reactive({
