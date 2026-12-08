@@ -172,6 +172,13 @@ datasets:
     used_by: [brainspan_magma]
     notes: "Processed as in FUMA (Watanabe et al. 2017): 11 developmental stages + 29 ages; see scripts/prep_brainspan_exp.R."
 
+  - key: gtex_v8_expression
+    name: GTEx gene expression (median TPM per tissue)
+    version: "v8"
+    bibkey: [gtex2020]
+    used_by: [tissue_magma]
+    notes: "GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz, processed by scripts/prep_tissue_exp.R."
+
   - key: gtex_v8
     name: GTEx v8 FUSION expression SNP-weights
     version: "GTEx v8"

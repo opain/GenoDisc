@@ -395,10 +395,10 @@ methods_tissue <- function(ctx, g, meta) {
   if (is.null(d) || is.null(d$res)) return(NULL)
   .ran(ctx, "tissue")
   tool <- writeup_tool(ctx, "magma")
-  gtex <- writeup_tool(ctx, "gtex_v8")
+  gtex <- writeup_tool(ctx, "gtex_v8_expression")
   gstr(
     "Tissue-specific enrichment of gene-level association was tested with {tool} using ",
-    "{gtex} tissue expression, with FDR correction across tissues followed by conditional ",
+    "{gtex}, with FDR correction across tissues followed by conditional ",
     "analysis of the significant tissues."
   )
 }
