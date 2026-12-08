@@ -83,7 +83,9 @@ test_that("MAGMA results count FDR-significant genes", {
 test_that("clump results report locus count and top variant", {
   ctx <- new_ctx()
   r <- results_clump(ctx, fx_gwas_full(), NULL)
-  expect_true(grepl("2 independent genome-wide significant loci", r))
+  # clumping runs at the suggestive p1 (1e-5); the GW-significant subset is reported separately
+  expect_true(grepl("2 independent loci at the suggestive threshold (P < 1.0e-05)", r, fixed = TRUE))
+  expect_true(grepl("of which 2 reached genome-wide significance (P < 5.0e-08)", r, fixed = TRUE))
   expect_true(grepl("rs1", r))
   expect_true(grepl("GENEA", r))
 })

@@ -1,11 +1,13 @@
 # Snapshot test on a full fixture run, so template drift is visible in diffs.
-# Golden files live in tests/testthat/_snaps/writeup/. To update after an
+# Golden files live in tests/testthat/golden/writeup/ (NOT _snaps/: testthat's
+# snapshot cleanup deletes files there that no expect_snapshot() wrote, on any
+# unfiltered test_dir() run). To update after an
 # intentional change, delete the relevant golden file and re-run (it is
 # recreated), then review the diff before committing.
 
 wu_source()
 pd <- wu_pipeline_dir()
-snap_dir <- file.path(pd, "tests", "testthat", "_snaps", "writeup")
+snap_dir <- file.path(pd, "tests", "testthat", "golden", "writeup")
 
 .norm <- function(s) sub("\n+$", "", paste(s, collapse = "\n"))
 
