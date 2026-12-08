@@ -102,7 +102,7 @@ software:
     name: MAGMA
     version: "v1.10"
     bibkey: [deleeuw2015magma]
-    used_by: [magma_gene, magma_drugtargetor, magma_pathway, tissue_magma, magma_drugtargetor_gls]
+    used_by: [magma_gene, magma_drugtargetor, magma_pathway, tissue_magma, brainspan_magma, magma_drugtargetor_gls]
     notes: "Version read from the staged binary (`magma --version` -> v1.10); the download URL/checksum do not encode it and pipeline_resources is mutable, so re-confirm against the binary used for a given run if reproducibility is critical."
 
   - key: twas_gsea
@@ -164,6 +164,13 @@ datasets:
     version: "1000 Genomes Phase 3 + HGDP"
     bibkey: [1000genomes2015]
     used_by: [clump, cojo, manc_cojo, finemap]
+
+  - key: brainspan
+    name: BrainSpan developmental transcriptome (RNA-seq gene-level RPKM)
+    version: "Gencode v10 summarized to genes"
+    bibkey: [kang2011brainspan, watanabe2017fuma]
+    used_by: [brainspan_magma]
+    notes: "Processed as in FUMA (Watanabe et al. 2017): 11 developmental stages + 29 ages; see scripts/prep_brainspan_exp.R."
 
   - key: gtex_v8
     name: GTEx v8 FUSION expression SNP-weights

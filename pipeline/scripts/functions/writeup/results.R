@@ -366,6 +366,28 @@ results_pathway <- function(ctx, g, meta) {
   if (!is.null(gs)) lines <- c(lines, .enrich_line(ctx, gs, c("Name"), "TWAS-GSEA pathway enrichment", "tx/pathway/twas_gsea"))
   paste0(paste(lines, collapse = " "), " (see the Pathway tab of the Output Viewer.)")}
 
+results_brainspan <- function(ctx, g, meta) {
+  bs <- pluck(g, "tissue", "brainspan"); if (is.null(bs)) return(NULL)
+  opt <- ctx$opt
+  one <- function(d, plural) {
+    if (is.null(d) || is.null(d$res) || nrow(d$res) == 0) return(NULL)
+    res <- d$res; n <- nrow(res); nsig <- count_below(res, "P.FDR", ALPHA(ctx))
+    if (nsig == 0) return(gstr("none of the {fmt_int(n)} {plural} was FDR-significant"))
+    top <- .top(res, "P", 1L); lab <- .col(top, c("Label"))
+    keep <- d$keep
+    kc <- if (!is.null(keep) && length(keep) > 0) gstr("; after conditional analysis {fmt_int(length(keep))} remained ({oxford(as.character(keep))})") else ""
+    gstr("{fmt_int(nsig)} of the {fmt_int(n)} {plural} {was_were(nsig)} FDR-significant, the most enriched being ",
+         "{if (!is.null(lab)) lab[1] else 'NA'} (P = {fmt_p(top$P[1], opt)}, P.FDR = {fmt_p(top$P.FDR[1], opt)}){kc}")
+  }
+  st <- one(bs$stage, "developmental stages")
+  ag <- one(bs$age, "ages")
+  lines <- c(if (!is.null(st)) gstr("In MAGMA brain developmental-stage enrichment (BrainSpan), {st}."),
+             if (!is.null(ag)) gstr("{if (is.null(st)) 'In MAGMA brain developmental-stage enrichment (BrainSpan) at the age level' else 'At the age level'}, {ag}."))
+  if (length(lines) == 0) return(NULL)
+  gstr("{paste(lines, collapse = ' ')} ",
+       "{.tref('brainspan', 'tissue', 'Developmental stage tab')}")
+}
+
 results_tissue <- function(ctx, g, meta) {
   d <- pluck(g, "tissue", "specific"); if (is.null(d) || is.null(d$res)) return(NULL)
   res <- d$res; n <- nrow(res); opt <- ctx$opt

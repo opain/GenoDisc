@@ -238,6 +238,8 @@ referencesServer <- function(id, gwas_data = NULL) {
         cite('COLOC', 'https://chr1swallace.github.io/coloc/', pubmed('24830394'), 'Software', 'Used for colocalisation within FUSION TWAS/PWAS analysis'),
         cite('SMR', 'https://yanglab.westlake.edu.cn/software/smr/#Overview', pubmed('29763751'), 'Software', 'Infer differential expression or protein levels'),
         cite('MAGMA', 'https://ctg.cncr.nl/software/magma', pubmed('25885710'), 'Software', 'Estimate gene associations and drug enrichment using DrugTargetor database'),
+        cite('BrainSpan', 'https://www.brainspan.org/', doi('10.1038/nature10523'), 'Dataset', 'Developmental-stage gene expression for MAGMA developmental-stage enrichment'),
+        cite('FUMA', 'https://fuma.ctglab.nl/', doi('10.1038/s41467-017-01261-5'), 'Method', 'BrainSpan processing for developmental-stage enrichment follows FUMA'),
         cite('TWAS-GSEA', 'https://github.com/opain/TWAS-GSEA', pubmed('31230729'), 'Software', 'Estimate drug enrichment using TWAS and DrugTargetor'),
         cite('PsychENCODE DLPFC TWAS SNP-weights', 'http://resource.psychencode.org/', pubmed('30545856'), 'Dataset', 'TWAS'),
         cite('PsychENCODE DLPFC eQTL data for SMR', 'http://cnsgenomics.com/data/SMR/', pubmed('30545857'), 'Dataset', 'SMR'),

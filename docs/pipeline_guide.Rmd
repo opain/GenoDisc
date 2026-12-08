@@ -64,6 +64,7 @@ Analyses are organised into three parts:
 - Gene co-regulation-based drug scoring (GCSC)
 - ATC classification enrichment
 - Tissue enrichment (MAGMA)
+- Brain developmental-stage enrichment (MAGMA, BrainSpan)
 
 All results are packaged into a single `.rds` file that can be read into R or explored interactively using the bundled Shiny application.
 
@@ -667,6 +668,9 @@ The pipeline organises intermediate outputs by GWAS within the specified output 
                            #   only when magma_pathway: T
         interaction/       # MAGMA gene-set x tissue interaction;
                            #   only when magma_interaction.enabled: true
+                           # magma_brainspan_{stage,age}.gsa.out (+ conditional
+                           #   .indep.txt): BrainSpan developmental-stage
+                           #   enrichment; only when brainspan_magma: T
       twas/                # TWAS results (combined across panels)
         conditional/       # Conditional TWAS results
         cmap/              # TWAS-GSEA CMAP results
@@ -861,7 +865,8 @@ A few leaf tables worth flagging:
   bundle size; use the `cmap_cell_iname`, `cmap_pert_itime`, and `cmap_pert_idose`
   config options to restrict signatures before packaging.
 - `tissue$specific$keep` — a character vector (not a data.frame) listing the
-  tissues that survived the conditional-analysis step.
+  tissues that survived the conditional-analysis step. `tissue$brainspan$stage$keep`
+  and `tissue$brainspan$age$keep` are the equivalent for BrainSpan stages and ages.
 
 The exact columns of every leaf data.frame can be inspected directly, e.g.
 `str(gd_read(gd, "<gwas>", "tx/drug"), max.level = 2)` or
@@ -886,7 +891,7 @@ The Shiny app provides interactive tabs for exploring:
 - **SNP-h² & rG** - SNP-heritability (h²; LDSC, SBayesRC and SumHer sub-tabs) and genetic correlation (rG). All h² estimates are on the observed scale; for binary traits, open *Heritability scale* and enter each GWAS's population prevalence (K) and sample prevalence (P) to add liability-scale columns (see [Observed vs liability scale](pipeline_technical.html#observed-vs-liability-scale)). K and P are pre-filled from the `gwas_list` `prevalence`/`sampling` columns. The rG sub-tab shows a forest plot against the reference panel (`gencor_gwas_list`) and, on multi-GWAS bundles with `gencor_within_gwas_list: T`, an N×N heatmap of pairwise rG among the primary GWAS.
 - **SNP Associations** - Clumping and fine-mapping results
 - **Molecular Associations** - TWAS, SMR, MAGMA, and PWAS gene-level results
-- **Enrichment** - Drug enrichment (Drug Targetor), tissue enrichment, CMap, and — when `magma_pathway: T` and/or `twas_gsea_pathway: T` — a **Pathway** sub-tab with MAGMA and TWAS-GSEA tables sorted by pooled FDR.
+- **Enrichment** - Drug enrichment (Drug Targetor), tissue enrichment, brain developmental-stage enrichment (**Developmental stage** sub-tab, when `brainspan_magma: T`; 11 stages or 29 ages, in developmental order), CMap, and — when `magma_pathway: T` and/or `twas_gsea_pathway: T` — a **Pathway** sub-tab with MAGMA and TWAS-GSEA tables sorted by pooled FDR.
 - **Configuration** - Pipeline settings used for the analysis
 - **References** - citations for the software and datasets used, plus a **Draft write-up** panel to download the auto-generated methods, results and reference list (see below)
 

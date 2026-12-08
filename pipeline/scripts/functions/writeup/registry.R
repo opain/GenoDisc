@@ -189,7 +189,7 @@ writeup_block_flags <- function() {
   c("clump", "cojo", "manc_cojo", "finemap", "sbayesrc", "sbayesrc_r", "sumher",
     "ldsc", "gencor_gwas_list", "gencor_within_gwas_list",
     "magma_gene", "magma_drugtargetor", "magma_drugtargetor_gls", "magma_pathway",
-    "tissue_magma",
+    "tissue_magma", "brainspan_magma",
     "twas_panel_psychencode", "twas_panel_fusion", "twas_panel_fetal_brain",
     "twas_panel_herv", "external_weights",
     "pwas_panel_rosmap", "pwas_panel_banner",

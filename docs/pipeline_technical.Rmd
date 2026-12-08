@@ -68,7 +68,7 @@ The pipeline is implemented as a Snakemake workflow. Its rules are organised int
 - **`sumher.smk`** - SNP-based heritability via LDAK SumHer
 - **`finemapping.smk`** - Fine-mapping of GWAS loci (SuSiE)
 - **`credset_coding.smk`** - Coding-variant annotation of fine-mapped credible sets (AlphaMissense + bcftools/csq)
-- **`magma.smk`** - Gene-level and gene-set association analyses, tissue enrichment, and MAGMA DrugTargetor enrichment
+- **`magma.smk`** - Gene-level and gene-set association analyses, tissue and brain developmental-stage (BrainSpan) enrichment, and MAGMA DrugTargetor enrichment
 - **`magma_interaction.smk`** - MAGMA gene-set x tissue interaction analysis
 - **`pops.smk`** / **`caldera.smk`** - Effector-gene prioritisation (Polygenic Priority Score and CALDERA)
 - **`twas_pwas.smk`** - Transcriptome- and proteome-wide association analyses (FUSION), plus TWAS-GSEA drug/pathway/CMAP enrichment

@@ -620,8 +620,8 @@ loci (SuSiE)</li>
 annotation of fine-mapped credible sets (AlphaMissense +
 bcftools/csq)</li>
 <li><strong><code>magma.smk</code></strong> - Gene-level and gene-set
-association analyses, tissue enrichment, and MAGMA DrugTargetor
-enrichment</li>
+association analyses, tissue and brain developmental-stage (BrainSpan)
+enrichment, and MAGMA DrugTargetor enrichment</li>
 <li><strong><code>magma_interaction.smk</code></strong> - MAGMA gene-set
 x tissue interaction analysis</li>
 <li><strong><code>pops.smk</code></strong> /
@@ -1011,12 +1011,23 @@ effector gene per locus. Results are stored in
 gene-level association analysis by aggregating SNP-level association
 statistics within gene boundaries. The pipeline:</p>
 <ol style="list-style-type: decimal">
-<li>Maps SNPs to genes using Ensembl gene annotations (with a
-configurable window)</li>
-<li>Computes gene-level test statistics accounting for LD between
-SNPs</li>
+<li>Maps SNPs to genes using MAGMA’s NCBI 37.3 gene locations (Entrez
+IDs). A SNP is assigned to a gene if it lies within the gene or within a
+window around it: by default 35 kb upstream and 10 kb downstream,
+relative to the gene’s strand (<code>magma_window_up</code> /
+<code>magma_window_down</code>, in kb; set both to 0 for gene bodies
+only, which is the FUMA default). The default window uses the shared
+annotation in the resource directory. Any other window builds a per-job
+annotation (rule <code>magma_annot_custom</code>,
+<code>{outdir}/magma_annot/</code>).</li>
+<li>Computes gene-level test statistics accounting for LD between SNPs
+(SNP-wise mean model, ancestry-matched 1KG+HGDP LD reference)</li>
 <li>Provides gene-level p-values and effect sizes</li>
 </ol>
+<p>The window affects every analysis built on the gene-level results:
+tissue and developmental-stage enrichment, MAGMA DrugTargetor and
+pathway enrichment. It does not affect PoPS, which uses its own
+Ensembl-ID annotation (<code>pops_magma_window</code>).</p>
 <p>Results are stored in
 <code>{outdir}/results/{gwas}/magma/</code>.</p>
 <hr />
@@ -2165,6 +2176,66 @@ tissue: some are kept precisely because collinearity prevents that
 distinction.</p>
 <p>Results are stored in
 <code>{outdir}/results/{gwas}/magma/</code>.</p>
+<hr />
+</div>
+<div id="magma-developmental-stage-enrichment-brainspan"
+class="section level2">
+<h2>MAGMA developmental-stage enrichment (BrainSpan)</h2>
+<p>Enabled with <code>brainspan_magma: T</code> (requires the MAGMA
+gene-level analysis). This tests whether GWAS-associated genes are
+preferentially expressed at particular stages of brain development,
+following FUMA (Watanabe et al. 2017). The data are BrainSpan
+developmental-transcriptome gene-level RPKM
+(<code>genes_matrix_csv.zip</code>: 524 samples, 52,376 genes, primary
+ID Ensembl). They are processed by
+<code>scripts/prep_brainspan_exp.R</code> (rules
+<code>download_brainspan</code> and <code>prep_brainspan_exp</code>)
+exactly as described in the FUMA tutorial:</p>
+<ul>
+<li><strong>Labels.</strong> Each sample is labelled two ways. The first
+is its age: 29 ages, after excluding ages with fewer than 3 samples (25
+and 35 pcw). The second is one of 11 general developmental stages: early
+prenatal (8–12 pcw), early mid-prenatal (13–18 pcw), late mid-prenatal
+(19–24 pcw), late prenatal (25–38 pcw), early infancy (0–5 months), late
+infancy (6–12 months, including the 1-year donor, which BrainSpan’s
+sample table lists as 12 months), early childhood (2–5 years), late
+childhood (6–11 years), adolescence (12–19 years), young adulthood
+(20–39 years) and middle adulthood (40+ years).</li>
+<li><strong>Gene filter.</strong> Separately for each label set, a gene
+is kept if its average RPKM within a label is &gt; 1 for at least one
+label. This keeps 21,001 genes for ages (identical to FUMA) and 19,600
+for stages (FUMA’s tutorial reports 19,601). Run on FUMA’s own MAGMA
+gene-level output, our stage covariates reproduce FUMA’s BrainSpan stage
+results exactly.</li>
+<li><strong>Covariates.</strong> RPKM is winsorised at 50. The covariate
+for each label is the average of log2(RPKM + 1) across that label’s
+samples, plus an <code>Average</code> column across all labels. Ages use
+the same log2 covariates as stages, as FUMA’s tutorial documents. FUMA’s
+web tool, however, appears to use untransformed average RPKM for its
+age-level analysis (only that reproduces its age results), so GenoDisc
+age-level P-values differ from FUMA’s even with identical gene-level
+input. The log2 scale is consistent with the stage analysis and with
+other BrainSpan temporal analyses (e.g. <a
+href="https://doi.org/10.1038/s41588-018-0092-1">Gusev et al. 2018</a>).
+Genes are mapped to Entrez IDs using BrainSpan’s annotation and
+restricted to the MAGMA gene locations.</li>
+</ul>
+<p>Each label set is tested with MAGMA gene-property analysis
+(<code>--gene-covar ... --model direction-covar=greater condition-hide=Average</code>,
+rule <code>magma_brainspan_spec</code>). The FDR-significant labels then
+go through the same conditional step-down analysis as tissues (above;
+rule <code>magma_brainspan_conditional</code>, reusing
+<code>scripts/magma_tissue_conditional.R</code>), so that independently
+enriched stages and ages can be identified. Adjacent ages are often
+highly collinear. When the lead label cannot be conditioned on (MAGMA
+reports collinearity with <code>Average</code>), it is retained and the
+step-down moves on to the next label.</p>
+<p>Outputs:
+<code>{outdir}/results/{gwas}/magma/magma_brainspan_{stage,age}.gsa.out</code>
+and <code>magma_brainspan_{stage,age}_conditional.indep.txt</code>. In
+the results bundle they are stored under
+<code>tissue/brainspan/{stage,age}</code> and shown in the viewer’s
+Enrichment → Developmental stage tab.</p>
 <hr />
 </div>
 <div id="magma-gene-set-tissue-interaction" class="section level2">

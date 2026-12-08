@@ -380,6 +380,12 @@
 {
 "page":"Technical Details",
 "url":"pipeline_technical.html",
+"heading":"MAGMA developmental-stage enrichment (BrainSpan)",
+"id":"magma-developmental-stage-enrichment-brainspan"
+},
+{
+"page":"Technical Details",
+"url":"pipeline_technical.html",
 "heading":"MAGMA gene-set × tissue interaction",
 "id":"magma-gene-set-tissue-interaction"
 },

@@ -47,6 +47,8 @@ library(glue)
          requested = function(ctx) cfg_on(ctx, "smr_protein_panel_rosmap")),
     list(id = "tissue", methods = methods_tissue, results = results_tissue,
          requested = function(ctx) cfg_on(ctx, "tissue_magma")),
+    list(id = "brainspan", methods = methods_brainspan, results = results_brainspan,
+         requested = function(ctx) cfg_on(ctx, "brainspan_magma")),
     list(id = "caldera", methods = methods_caldera, results = results_caldera,
          requested = function(ctx) cfg_on(ctx, "caldera")),
     list(id = "enrichment", methods = methods_enrichment, results = results_enrichment,

@@ -403,6 +403,22 @@ methods_tissue <- function(ctx, g, meta) {
   )
 }
 
+methods_brainspan <- function(ctx, g, meta) {
+  bs <- pluck(g, "tissue", "brainspan")
+  if (is.null(bs) || (is.null(bs$stage) && is.null(bs$age))) return(NULL)
+  .ran(ctx, "brainspan")
+  tool <- writeup_tool(ctx, "magma")
+  ds <- writeup_tool(ctx, "brainspan")
+  gstr(
+    "Enrichment of gene-level association across brain development was tested with {tool} ",
+    "gene-property analysis using the {ds}, processed as in FUMA: genes with average RPKM > 1 ",
+    "in at least one label were kept, RPKM was winsorised at 50, and the average log2(RPKM + 1) ",
+    "per label was tested for 11 general developmental stages and, separately, 29 ages, ",
+    "conditioning on the average expression across labels. P-values were FDR-corrected within ",
+    "each label set, followed by conditional analysis of the significant labels."
+  )
+}
+
 # ---- closing paragraph ------------------------------------------------------
 
 methods_closing <- function(ctx, manifest) {
