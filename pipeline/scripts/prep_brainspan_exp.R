@@ -45,13 +45,17 @@ age_weeks <- ifelse(age_unit == 'pcw', age_num,
              ifelse(age_unit == 'yrs', 40 + age_num * 52, NA)))
 stopifnot(!anyNA(age_weeks))
 
-# 11 general developmental stages (BrainSpan technical white paper / FUMA)
+# 11 general developmental stages (BrainSpan technical white paper / FUMA).
+# Late infancy is 6-12 months: the "1 yrs" donor (H376.VIII.51) is a 12-month sample
+# (labelled "12M" in BrainSpan's sample/RIN table), so it belongs to Late infancy and
+# Early childhood starts at 2 yrs. With this assignment the stage covariates reproduce
+# FUMA's BrainSpan stage results exactly (verified against FUMA's own MAGMA output).
 stage_def <- data.table(
   label = c('Early prenatal', 'Early mid-prenatal', 'Late mid-prenatal', 'Late prenatal',
             'Early infancy', 'Late infancy', 'Early childhood', 'Late childhood',
             'Adolescence', 'Young adulthood', 'Middle adulthood'),
   unit  = c('pcw', 'pcw', 'pcw', 'pcw', 'mos', 'mos', 'yrs', 'yrs', 'yrs', 'yrs', 'yrs'),
-  lo    = c(8, 13, 19, 25, 0, 6, 1, 6, 12, 20, 40),
+  lo    = c(8, 13, 19, 25, 0, 6, 2, 6, 12, 20, 40),
   hi    = c(12, 18, 24, 38, 5, 11, 5, 11, 19, 39, Inf)
 )
 stage <- rep(NA_character_, nrow(cols))
@@ -59,6 +63,7 @@ for (k in seq_len(nrow(stage_def))) {
   s <- stage_def[k]
   stage[age_unit == s$unit & age_num >= s$lo & age_num <= s$hi] <- s$label
 }
+stage[cols$age == '1 yrs'] <- 'Late infancy'
 stopifnot(!anyNA(stage))
 
 # 29 ages: exclude ages with < 3 samples
