@@ -838,6 +838,29 @@ exit and the R post-processor
 (<code>scripts/process_ldsc_gencor.R</code>) treats that marker (and
 LDSC’s own <code>ERROR computing rg</code> line) as an <code>NA</code>
 row, keeping successful pairs intact.</p>
+<p><strong>Reliability flags.</strong> Following LD Hub (<a
+href="https://doi.org/10.1093/bioinformatics/btw613">Zheng et
+al. 2017</a>), each estimate is checked against both traits’ LDSC
+SNP-<span class="math inline">\(h^2\)</span> Z-score, mean <span
+class="math inline">\(\chi^2\)</span> and intercept, which LDSC reports
+in every per-pair log. An estimate is <strong>unreliable</strong> when
+either trait has an SNP-<span class="math inline">\(h^2\)</span> Z-score
+below 1.5 or a mean <span class="math inline">\(\chi^2\)</span> of 1.02
+or less. It needs <strong>caution</strong> when either trait has an
+SNP-<span class="math inline">\(h^2\)</span> Z-score below 4 or an
+intercept outside 0.9–1.1. The intercept is a caution only, because in
+very large, polygenic GWAS an intercept above 1.1 need not mean
+confounding, and one below 0.9 usually means genomic control was
+applied. <code>process_ldsc_gencor.R</code> adds the diagnostics and the
+status (<code>reliability</code>, <code>reliability_note</code>) to the
+results CSV (<code>scripts/functions/gencor_reliability.R</code>). The
+viewer marks flagged estimates, and the write-up states the criteria and
+notes flagged significant correlations. Results packaged before these
+columns existed are classified from the logs in the bundle. Each
+reference GWAS’s own status, from a standalone <code>ldsc.py --h2</code>
+run (<code>scripts/reference_gwas_h2_qc.R</code>, written to
+<code>ldsc_h2_qc.csv</code> beside the references), is shown in the web
+platform’s reference picker and Reference GWAS page.</p>
 <hr />
 </div>
 <div id="sbayesrc-snp-based-heritability-polygenicity"

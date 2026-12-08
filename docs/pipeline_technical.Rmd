@@ -161,6 +161,8 @@ Two independent rG passes are available:
 
 Failure handling is identical for both passes: `ldsc.py` exits `0` even on `KeyError: 'Incompatible alleles in .sumstats files'`, so the shell loop writes a `GENCOR_PAIR_FAILED:` marker on non-zero exit and the R post-processor (`scripts/process_ldsc_gencor.R`) treats that marker (and LDSC's own `ERROR computing rg` line) as an `NA` row, keeping successful pairs intact.
 
+**Reliability flags.** Following LD Hub ([Zheng et al. 2017](https://doi.org/10.1093/bioinformatics/btw613)), each estimate is checked against both traits' LDSC SNP-$h^2$ Z-score, mean $\chi^2$ and intercept, which LDSC reports in every per-pair log. An estimate is **unreliable** when either trait has an SNP-$h^2$ Z-score below 1.5 or a mean $\chi^2$ of 1.02 or less. It needs **caution** when either trait has an SNP-$h^2$ Z-score below 4 or an intercept outside 0.9–1.1. The intercept is a caution only, because in very large, polygenic GWAS an intercept above 1.1 need not mean confounding, and one below 0.9 usually means genomic control was applied. `process_ldsc_gencor.R` adds the diagnostics and the status (`reliability`, `reliability_note`) to the results CSV (`scripts/functions/gencor_reliability.R`). The viewer marks flagged estimates, and the write-up states the criteria and notes flagged significant correlations. Results packaged before these columns existed are classified from the logs in the bundle. Each reference GWAS's own status, from a standalone `ldsc.py --h2` run (`scripts/reference_gwas_h2_qc.R`, written to `ldsc_h2_qc.csv` beside the references), is shown in the web platform's reference picker and Reference GWAS page.
+
 ***
 
 ## SBayesRC (SNP-based heritability & polygenicity)
