@@ -2866,7 +2866,12 @@ gencor_compare_ui <- function(ns) {
       "Grey circle (facet)"          = "Not significant.",
       "Ring around a circle"         = "Heatmap: nominal-significant (p < 0.05).",
       "Black square around a circle" = "Heatmap: FDR-significant (p.FDR < 0.05).",
-      "Blank cell"                   = "Heatmap: rG could not be estimated for this pair."
+      "Blank cell"                   = "Heatmap: rG could not be estimated for this pair.",
+      "Values beyond -1 or 1"        = paste0(
+        "LDSC does not constrain its estimate, so rG (or its confidence interval) can fall outside -1 to 1. ",
+        "This happens when the estimate is imprecise, typically because one trait has low SNP-heritability ",
+        "or a small sample size (rG divides by the square root of both heritabilities). Read such values ",
+        "as a strong correlation with substantial uncertainty, and check the SE.")
     ), heading = "How to read this plot"),
     br(),
     tags$div(style = "max-width: 1100px;",
@@ -2966,9 +2971,11 @@ gencor_compare_ui <- function(ns) {
                           ggplot2::aes(x = rg, y = ref_label,
                                         colour = tier, shape = tier)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55") +
-    ggplot2::geom_point(data = ghost, size = point_size, alpha = 0) +
     ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi), height = 0) +
     ggplot2::geom_point(size = point_size) +
+    # Ghost layer AFTER the data layers: the y scale takes its order from the
+    # first layer with y values (see build_gencor_plot()).
+    ggplot2::geom_point(data = ghost, size = point_size, alpha = 0) +
     ggplot2::scale_colour_manual(values = tier_cols, limits = tier_levels,
                                   drop = FALSE, name = NULL) +
     ggplot2::scale_shape_manual(values = tier_shapes, limits = tier_levels,

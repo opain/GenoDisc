@@ -68,9 +68,12 @@ build_gencor_plot <- function(tab, sort_choice = "rg", facet_by = NULL,
 
   p <- ggplot2::ggplot(dt, ggplot2::aes(x = rg, y = label, colour = tier, shape = tier)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55") +
-    ggplot2::geom_point(data = ghost, size = point_size, alpha = 0) +
     ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi), height = 0) +
     ggplot2::geom_point(size = point_size) +
+    # Ghost layer AFTER the data layers: the y scale takes its order from the
+    # first layer with y values, so a leading ghost (one trait) put that trait
+    # at the bottom regardless of the chosen sort.
+    ggplot2::geom_point(data = ghost, size = point_size, alpha = 0) +
     ggplot2::scale_colour_manual(values = tier_cols, limits = tier_levels,
                                   drop = FALSE, name = NULL) +
     ggplot2::scale_shape_manual(values = tier_shapes, limits = tier_levels,
@@ -937,7 +940,12 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
         br(),
         uiOutput(ns("gencor_plot_ui")),
         gd_legend(list(
-          "rg" = "Genetic correlation between this GWAS and each secondary trait, ranging from -1 to 1.",
+          "rg" = "Genetic correlation between this GWAS and each secondary trait, normally between -1 and 1.",
+          "Values beyond -1 or 1" = paste0(
+            "LDSC does not constrain its estimate, so rg (or its confidence interval) can fall outside -1 to 1. ",
+            "This happens when the estimate is imprecise, typically because one trait has low SNP-heritability ",
+            "or a small sample size (rg divides by the square root of both heritabilities). Read such values ",
+            "as a strong correlation with substantial uncertainty, and check the SE."),
           "Whiskers" = "95% confidence interval (rg plus/minus 1.96 x SE).",
           "Dashed vertical line" = "rg = 0 (no genetic correlation).",
           "Colour and shape" = paste0(

@@ -31,7 +31,7 @@ label_corr_ui <- function(ns, kind) {
   if (is.null(load_label_correlations())) return(NULL)
   bs <- kind == "brainspan"
   what <- if (bs) "developmental stages (or ages)" else "tissues"
-  tags$details(class = "gd-details",
+  tags$details(class = "gd-details", style = "margin-top: 20px;",
     ontoggle = "if (this.open) $(this).find('.shiny-bound-output').trigger('shown');",
     tags$summary(if (bs) "Correlation between developmental stages" else "Correlation between tissues"),
     tags$div(class = "gd-details-body",
