@@ -140,6 +140,12 @@ gencor_within_gwas_list: F
 
 # MAGMA gene associations analysis
 magma_gene: F
+# MAGMA gene window in kb (MAGMA --annotate window=<up>,<down>): variants within
+# <up> kb upstream / <down> kb downstream of a gene are assigned to it. The default
+# (35/10) uses the shared annotation in resdir; any other window builds a per-job
+# annotation in {outdir}/magma_annot/.
+magma_window_up: 35
+magma_window_down: 10
 
 # MAGMA gene set enrichment analysis using DrugTargetor sets
 magma_drugtargetor: F

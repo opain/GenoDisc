@@ -6,11 +6,48 @@
 # Run MAGMA
 ####
 
+# MAGMA gene window (kb). The default 35/10 window uses the shared resource
+# annotation; any other window gets a per-job annotation (magma_annot_custom).
+def _fmt_kb(x):
+    x = float(x)
+    if x < 0:
+        raise ValueError(f"MAGMA gene window must be >= 0 kb (got {x})")
+    return f"{x:g}"
+
+MAGMA_WINDOW_UP = _fmt_kb(config.get("magma_window_up", 35))
+MAGMA_WINDOW_DOWN = _fmt_kb(config.get("magma_window_down", 10))
+if (MAGMA_WINDOW_UP, MAGMA_WINDOW_DOWN) == ("35", "10"):
+    MAGMA_GENE_ANNOT = rules.magma_annot.output[0]
+else:
+    MAGMA_GENE_ANNOT = f"{outdir}/magma_annot/NCBI37.3.w{MAGMA_WINDOW_UP}_{MAGMA_WINDOW_DOWN}.genes.annot"
+
+rule magma_annot_custom:
+  input:
+    rules.magma_annot.output
+  output:
+    f"{outdir}/magma_annot/NCBI37.3.w{MAGMA_WINDOW_UP}_{MAGMA_WINDOW_DOWN}.genes.annot"
+  benchmark:
+    f"{outdir}/benchmarks/magma_annot_custom.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    resdir=resdir,
+    prefix=f"{outdir}/magma_annot/NCBI37.3.w{MAGMA_WINDOW_UP}_{MAGMA_WINDOW_DOWN}"
+  log:
+    f"{outdir}/logs/magma_annot_custom.log"
+  shell:
+    # Same SNP set and gene locations as the shared magma_annot, user window.
+    "{params.resdir}/software/magma/magma \
+      --annotate window={MAGMA_WINDOW_UP},{MAGMA_WINDOW_DOWN} \
+      --snp-loc {params.resdir}/data/magma_ref/1kg_hgdp_EUR.bim \
+      --gene-loc {params.resdir}/data/magma/NCBI37.3.gene.loc \
+      --out {params.prefix} > {log} 2>&1"
+
 # Run gene level association analysis
 rule magma_gene_level:
   input:
     "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.gz",
-    rules.magma_annot.output
+    annot=MAGMA_GENE_ANNOT
   output:
     "{outdir}/results/{gwas}/magma/magma_gene_level.genes.raw"
   benchmark:
@@ -27,7 +64,7 @@ rule magma_gene_level:
     {params.resdir}/software/magma/magma \
       --bfile {params.resdir}/data/magma_ref/1kg_hgdp_{params.population} \
       --pval {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene use=SNP,P ncol=N \
-      --gene-annot {params.resdir}/data/magma/NCBI37.3.genes.annot \
+      --gene-annot {input.annot} \
       --out {outdir}/results/{wildcards.gwas}/magma/magma_gene_level; rm -f {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene) > {log} 2>&1"
 
 # Format the MAGMA gene results

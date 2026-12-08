@@ -243,9 +243,11 @@ Beyond locating credible-set variants, the pipeline offers three optional layers
 
 [MAGMA](https://ctg.cncr.nl/software/magma) performs gene-level association analysis by aggregating SNP-level association statistics within gene boundaries. The pipeline:
 
-1. Maps SNPs to genes using Ensembl gene annotations (with a configurable window)
-2. Computes gene-level test statistics accounting for LD between SNPs
+1. Maps SNPs to genes using MAGMA's NCBI 37.3 gene locations (Entrez IDs). A SNP is assigned to a gene if it lies within the gene or within a window around it: by default 35 kb upstream and 10 kb downstream, relative to the gene's strand (`magma_window_up` / `magma_window_down`, in kb; set both to 0 for gene bodies only, which is the FUMA default). The default window uses the shared annotation in the resource directory. Any other window builds a per-job annotation (rule `magma_annot_custom`, `{outdir}/magma_annot/`).
+2. Computes gene-level test statistics accounting for LD between SNPs (SNP-wise mean model, ancestry-matched 1KG+HGDP LD reference)
 3. Provides gene-level p-values and effect sizes
+
+The window affects every analysis built on the gene-level results: tissue and developmental-stage enrichment, MAGMA DrugTargetor and pathway enrichment. It does not affect PoPS, which uses its own Ensembl-ID annotation (`pops_magma_window`).
 
 Results are stored in `{outdir}/results/{gwas}/magma/`.
 

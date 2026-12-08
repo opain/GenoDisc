@@ -199,6 +199,7 @@ params <- list(
   list(Parameter = '`sumher`', Description = 'LDAK SumHer SNP-based heritability under the BLD-LDAK model (a third heritability estimator alongside `ldsc` and `sbayesrc`; params `sumher_ref/ldak/cutoff/max_missing/threads`); EUR/EAS/AFR only', Part = 'Part 1'),
   list(Parameter = '`gencor_within_gwas_list`', Description = 'Bivariate LDSC rG among every pair of EUR primaries in `gwas_list` (requires `ldsc: T`; self-pairs and non-EUR primaries skipped)', Part = 'Part 1'),
   list(Parameter = '`magma_gene`', Description = 'MAGMA gene-level association analysis', Part = 'Part 2'),
+  list(Parameter = '`magma_window_up` / `magma_window_down`', Description = 'MAGMA gene window in kb upstream / downstream of each gene (default 35 / 10)', Part = 'Part 2'),
   list(Parameter = '`credset_coding_annot`', Description = 'Coding-variant annotation of fine-mapped credible sets (AlphaMissense + BCFtools/csq; params `alphamissense_hg19/csq_gff3/csq_fasta/credset_coding_pip_thresh`). Requires `finemap: T`', Part = 'Part 2'),
   list(Parameter = '`pops`', Description = 'Polygenic Priority Score for effector-gene prioritisation (params `pops_repo/features/gene_annot`). Requires `magma_gene: T`', Part = 'Part 2'),
   list(Parameter = '`caldera`', Description = 'CALDERA effector-gene identification from fine-mapped credible sets (param `caldera_repo`). Requires `pops: T` and `finemap: T`', Part = 'Part 2'),

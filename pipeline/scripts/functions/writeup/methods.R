@@ -276,10 +276,12 @@ methods_magma_gene <- function(ctx, g, meta) {
   if (is.null(d)) return(NULL)
   .ran(ctx, "magma_gene")
   tool <- writeup_tool(ctx, "magma")
-  up <- param(ctx, "magma", "window_upstream_kb"); dn <- param(ctx, "magma", "window_downstream_kb")
+  # Job's MAGMA gene window (config magma_window_up/down); params.yaml holds the defaults.
+  up <- cfg_val(ctx, "magma_window_up", param(ctx, "magma", "window_upstream_kb"))
+  dn <- cfg_val(ctx, "magma_window_down", param(ctx, "magma", "window_downstream_kb"))
   gstr(
     "Gene-level association was tested with {tool}, mapping variants to genes with a ",
-    "{fmt_int(up)} kb upstream / {fmt_int(dn)} kb downstream window and aggregating variant ",
+    "{format(as.numeric(up))} kb upstream / {format(as.numeric(dn))} kb downstream window and aggregating variant ",
     "P-values accounting for LD. Gene P-values were FDR-corrected."
   )
 }
