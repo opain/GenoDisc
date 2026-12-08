@@ -212,6 +212,12 @@
 {
 "page":"Technical Details",
 "url":"pipeline_technical.html",
+"heading":"Observed vs liability scale",
+"id":"observed-vs-liability-scale"
+},
+{
+"page":"Technical Details",
+"url":"pipeline_technical.html",
 "heading":"Bivariate LDSC (genetic correlation)",
 "id":"bivariate-ldsc-genetic-correlation"
 },

@@ -745,6 +745,41 @@ confounding or population stratification in the GWAS</li>
 Genomes reference panel. LDSC is run on the Z-score formatted summary
 statistics written by <code>sumstat_cleaner.R</code> alongside the
 cleaned sumstats (<code>.cleaned.munged.sumstats.gz</code>).</p>
+<div id="observed-vs-liability-scale" class="section level3">
+<h3>Observed vs liability scale</h3>
+<p>LDSC, SBayesRC and SumHer all estimate SNP-heritability on the
+<strong>observed scale</strong>; the pipeline passes none of them a
+prevalence. For binary traits the Output Viewer can add
+<strong>liability-scale</strong> estimates, computed on the fly with the
+Lee et al. (2011) transformation <span class="math inline">\(h^2_{liab}
+= h^2_{obs} \cdot K^2(1-K)^2 / (P(1-P)\,z^2)\)</span>, where <span
+class="math inline">\(K\)</span> is the population prevalence, <span
+class="math inline">\(P\)</span> the sample prevalence and <span
+class="math inline">\(z\)</span> the standard normal density at the
+liability threshold. This is the same factor as LDSC’s
+<code>--samp-prev</code>/<code>--pop-prev</code>, and SEs scale by it
+too. <span class="math inline">\(K\)</span> and <span
+class="math inline">\(P\)</span> are entered in the viewer, pre-filled
+from the <code>gwas_list</code>
+<code>prevalence</code>/<code>sampling</code> columns when given
+(otherwise blank; use <span class="math inline">\(P = 0.5\)</span> when
+the GWAS N is the effective sample size). When both are set, the draft
+write-up reports the liability-scale estimates as well.</p>
+<p>Choosing <span class="math inline">\(P\)</span> correctly matters
+most. If the GWAS N is an effective sample size (<span
+class="math inline">\(N_{eff} = 4/(1/N_{cases} +
+1/N_{controls})\)</span>, as in most case/control meta-analyses), the
+observed-scale estimate already corresponds to a balanced sample, so
+<span class="math inline">\(P = 0.5\)</span> is correct. Using the raw
+case fraction instead inflates the liability-scale estimate. For
+example, the bundled ALS example (van Rheenen et al. 2021) has an
+effective-N column. With <span class="math inline">\(K = 1/350\)</span>
+and <span class="math inline">\(P = 0.5\)</span>, its LDSC
+observed-scale <span class="math inline">\(h^2_{SNP}\)</span> of 0.065
+converts to 0.027 (SE 0.003), matching the published 0.028 (SE 0.003).
+With the raw case fraction <span class="math inline">\(P =
+0.197\)</span> it would instead give 0.044. Genetic correlations and
+per-annotation enrichment ratios do not depend on the scale.</p>
 <p>For LDSC compatibility, the cleaner writes a HapMap3-restricted
 <code>.cleaned.munged.mergealleles.sumstats.gz</code> copy (columns
 <code>CHR SNP BP A1 A2 Z N</code>) alongside the full-genome munged
@@ -756,6 +791,7 @@ both sides of any <code>--rg</code> call share the same SNP set and
 allele orientation.</p>
 <p>Results are stored in <code>{outdir}/results/{gwas}/ldsc/</code>.</p>
 <hr />
+</div>
 </div>
 <div id="bivariate-ldsc-genetic-correlation" class="section level2">
 <h2>Bivariate LDSC (genetic correlation)</h2>

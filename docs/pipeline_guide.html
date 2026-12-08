@@ -1302,10 +1302,10 @@ GWAS. An example is provided at
 <code>example_input/gwas_list_example.txt</code>.</p>
 <table>
 <colgroup>
-<col width="10%" />
-<col width="55%" />
-<col width="12%" />
-<col width="21%" />
+<col width="6%" />
+<col width="73%" />
+<col width="7%" />
+<col width="13%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -1345,16 +1345,18 @@ the summary statistics file)</td>
 </tr>
 <tr class="odd">
 <td align="left"><code>sampling</code></td>
-<td align="left">Proportion of cases in the sample (binary traits
-only)</td>
-<td align="left">Binary only</td>
+<td align="left">Proportion of cases in the sample (binary traits only);
+pre-fills P for the viewer’s liability-scale SNP-h² (use 0.5 if
+<code>n</code> is effective N)</td>
+<td align="left">No</td>
 <td align="left"><code>0.33</code></td>
 </tr>
 <tr class="even">
 <td align="left"><code>prevalence</code></td>
 <td align="left">Population prevalence of the trait (binary traits
-only)</td>
-<td align="left">Binary only</td>
+only); pre-fills K for the viewer’s liability-scale SNP-h²; with
+<code>sampling</code>, also adds it to the write-up</td>
+<td align="left">No</td>
 <td align="left"><code>0.03</code></td>
 </tr>
 <tr class="odd">
@@ -2052,11 +2054,18 @@ showing an unfiltered (raw-input) Manhattan with QC-removed variants
 highlighted by reason, a table of variants removed per reason (total and
 the subset with p &lt; 5e-8), and any genome-wide-significant signals
 lost during QC</li>
-<li><strong>SNP-h² &amp; rG</strong> - LDSC heritability (h²) and
-genetic correlation (rG). The rG sub-tab shows a forest plot against the
-reference panel (<code>gencor_gwas_list</code>) and, on multi-GWAS
-bundles with <code>gencor_within_gwas_list: T</code>, an N×N heatmap of
-pairwise rG among the primary GWAS.</li>
+<li><strong>SNP-h² &amp; rG</strong> - SNP-heritability (h²; LDSC,
+SBayesRC and SumHer sub-tabs) and genetic correlation (rG). All h²
+estimates are on the observed scale; for binary traits, open
+<em>Heritability scale</em> and enter each GWAS’s population prevalence
+(K) and sample prevalence (P) to add liability-scale columns (see <a
+href="pipeline_technical.html#observed-vs-liability-scale">Observed vs
+liability scale</a>). K and P are pre-filled from the
+<code>gwas_list</code> <code>prevalence</code>/<code>sampling</code>
+columns. The rG sub-tab shows a forest plot against the reference panel
+(<code>gencor_gwas_list</code>) and, on multi-GWAS bundles with
+<code>gencor_within_gwas_list: T</code>, an N×N heatmap of pairwise rG
+among the primary GWAS.</li>
 <li><strong>SNP Associations</strong> - Clumping and fine-mapping
 results</li>
 <li><strong>Molecular Associations</strong> - TWAS, SMR, MAGMA, and PWAS
@@ -2106,7 +2115,10 @@ FDR-significant features were colocalised (FUSION) or HEIDI-supported
 was resolved.</li>
 <li>Heritability (LDSC / SBayesRC / SumHer) has no significance test —
 the estimate and its uncertainty are reported, and the methods differ in
-model so are not expected to agree.</li>
+model so are not expected to agree. When <code>gwas_list</code> gives
+both <code>prevalence</code> and <code>sampling</code>, the
+liability-scale estimate is reported alongside the observed-scale one,
+citing Lee et al. (2011).</li>
 <li>Analyses that were switched off are omitted (never “not performed”);
 analyses that were requested but produced no output for any GWAS are
 listed in a <em>Reconciliation — check before use</em> footer with the
