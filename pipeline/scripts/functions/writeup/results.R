@@ -112,7 +112,7 @@ results_gencor <- function(ctx, g, meta) {
   if (!is.null(pr) && pr$status != "OK") {
     out <- c(out, gstr(
       " The submitted GWAS had an LDSC SNP-heritability Z-score of {fmt_num(pr$h2_z, opt)} ",
-      "(mean \u03c7\u00b2 {fmt_num(pr$mean_chi2, opt)}, intercept {fmt_num(pr$intercept, opt)}), ",
+      "(mean \u03c7\u00b2 {sprintf('%.3f', pr$mean_chi2)}), ",
       if (pr$status == "Unreliable")
         "below the minimum recommended by LD Hub {cite} for interpretable genetic correlations, so these estimates are unreliable."
       else "short of the levels recommended by LD Hub {cite}, so all estimates should be interpreted with caution."))
@@ -125,8 +125,7 @@ results_gencor <- function(ctx, g, meta) {
     r <- sub("^(reference|other) GWAS ", "", r)
     # "SNP-h² Z = 3.7 (< 4)" -> "SNP-h² Z = 3.7, below 4" (no nested parentheses)
     r <- sub(" \\(< ([^)]*)\\)$", ", below \\1", r)
-    r <- sub(" \\(\u2264 ([^)]*)\\)$", ", at most \\1", r)
-    sub(" \\((outside [^)]*)\\)$", ", \\1", r)
+    sub(" \\(\u2264 ([^)]*)\\)$", ", at most \\1", r)
   }
   sig <- which(!is.na(tab$rg_p_fdr) & tab$rg_p_fdr < ALPHA(ctx) & rel != "OK")
   lab <- .col(tab, c("label", "name"))
@@ -135,13 +134,16 @@ results_gencor <- function(ctx, g, meta) {
     r <- partner(as.character(tab$reliability_note[i]))
     if (length(r)) items <- c(items, gstr("{lab[i]} ({paste(r, collapse = '; ')})"))
   }
-  if (length(items)) {
+  # Moot when the submitted GWAS is itself unreliable (every estimate is).
+  if (length(items) && (is.null(pr) || pr$status != "Unreliable")) {
     out <- c(out, gstr(" Among the significant correlations, the estimate{if (length(items) > 1) 's' else ''} with ",
                        "{oxford(items)} involved {if (length(items) > 1) 'GWAS' else 'a GWAS'} that did not fully meet these criteria and ",
                        "should be interpreted with caution."))
   }
+  # Counts only add information when the submitted GWAS itself passes (otherwise
+  # every estimate inherits its status, stated above).
   nu <- sum(rel == "Unreliable"); nc <- sum(rel == "Caution")
-  if (nu + nc > 0) {
+  if (nu + nc > 0 && (is.null(pr) || pr$status == "OK")) {
     out <- c(out, gstr(" Under the LD Hub criteria {cite}, {fmt_int(nu)} of the {fmt_int(nrow(tab))} estimates ",
                        "{if (nu == 1) 'was' else 'were'} classed as unreliable and {fmt_int(nc)} as requiring caution."))
   }

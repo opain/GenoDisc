@@ -48,7 +48,7 @@ res <- rbindlist(lapply(seq_along(code), function(i) {
   z <- if (!is.na(h2[2]) && h2[2] > 0) h2[1] / h2[2] else NA_real_
   chi2 <- val(l, "^Mean Chi\\^2:")[1]
   r <- if (is.na(h2[1])) list(status = NA_character_, reasons = character(0))
-       else gencor_trait_reliability(z, chi2, int[1], "reference GWAS")
+       else gencor_trait_reliability(z, chi2, "reference GWAS")
   data.table(code = code[i], h2 = h2[1], h2_se = h2[2], h2_z = round(z, 2), mean_chi2 = chi2,
              lambda_gc = val(l, "^Lambda GC:")[1], intercept = int[1], intercept_se = int[2],
              reliability = r$status, reliability_note = paste(r$reasons, collapse = "; "))

@@ -28,19 +28,21 @@ test_that("diagnostics are read per trait, not from the gencov section", {
   expect_equal(d$mean_chi2_2, 1.3552)
   expect_equal(d$intercept_1, 1.0306)
   expect_equal(d$intercept_2, 1.0007)
+  expect_equal(d$h2_2, 0.3242)
+  expect_equal(d$h2_se_1, 0.0075)
   expect_true(all(is.na(unlist(gencor_log_diagnostics(character(0))))))
 })
 
-test_that("classification follows the LD Hub thresholds (intercept = caution only)", {
+test_that("classification follows the LD Hub thresholds (intercept not used)", {
   tab <- data.frame(name = c("ok", "lowz", "flat", "midz", "int", "nort"),
                     rg = c(0.1, 0.1, 0.1, 0.1, 0.1, NA))
   logs <- list(ok = fake_log(), lowz = fake_log(h2_2 = "0.01 (0.01)"),
                flat = fake_log(chi_2 = "1.01"), midz = fake_log(h2_2 = "0.03 (0.01)"),
                int = fake_log(int_2 = "1.25 (0.01)"), nort = fake_log())
   r <- gencor_add_reliability(tab, logs)
-  expect_equal(r$reliability, c("OK", "Unreliable", "Unreliable", "Caution", "Caution", NA))
-  expect_match(r$reliability_note[2], "reference GWAS SNP-h² Z = 1.0")
-  expect_match(r$reliability_note[5], "intercept = 1.25")
+  expect_equal(r$reliability, c("OK", "Unreliable", "Unreliable", "Caution", "OK", NA))
+  expect_match(r$reliability_note[2], "reference GWAS SNP-h", fixed = TRUE)
+  expect_equal(r$intercept_2[5], 1.25)  # recorded, but not a criterion
 })
 
 test_that("the submitted GWAS's own status uses its median diagnostics", {

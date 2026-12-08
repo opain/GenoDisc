@@ -730,7 +730,8 @@ build_gencor_long <- function(gd, gwas_vec) {
     rg_p = numeric(0), rg_p_fdr = numeric(0),
     n_snps = integer(0), gcov_int = numeric(0),
     trait_category = character(0),
-    reliability = character(0), reliability_note = character(0)
+    reliability = character(0), reliability_note = character(0),
+    h2_z_1 = numeric(0), mean_chi2_1 = numeric(0)
   )
   if (length(gwas_vec) == 0) return(empty)
 
@@ -755,7 +756,9 @@ build_gencor_long <- function(gd, gwas_vec) {
                          as.character(tab$trait_category)
                        else NA_character_,
       reliability      = as.character(tab$reliability),
-      reliability_note = as.character(tab$reliability_note)
+      reliability_note = as.character(tab$reliability_note),
+      h2_z_1           = suppressWarnings(as.numeric(tab$h2_z_1)),
+      mean_chi2_1      = suppressWarnings(as.numeric(tab$mean_chi2_1))
     )
   })
   parts <- Filter(function(x) !is.null(x) && nrow(x) > 0, parts)
@@ -926,14 +929,6 @@ build_gencor_within_heatmap <- function(long,
   if (isTRUE(show_cell_text)) {
     gg <- gg + ggplot2::geom_text(ggplot2::aes(label = cell_text),
                                   size = cell_font_size / .pt, colour = "black")
-  }
-  # Small cross in the top-right corner of estimates that fail the LD Hub
-  # reliability criteria (kept off the cell text).
-  unrel <- long[gencor_rel_key(long) == "Unreliable"]
-  if (nrow(unrel) > 0) {
-    gg <- gg + ggplot2::geom_point(
-      data = unrel, inherit.aes = FALSE, shape = 4, stroke = 1, size = 1.8, colour = "grey15",
-      ggplot2::aes(x = as.numeric(label_col) + 0.33, y = as.numeric(label_row) + 0.33))
   }
   gg +
     ggplot2::scale_fill_gradientn(
