@@ -98,8 +98,55 @@ results_gencor <- function(ctx, g, meta) {
   gstr(
     "Genetic correlation was tested for {fmt_int(n)} trait {pluralise('pair', n)}; ",
     "{fmt_int(nsig)} {was_were(nsig)} significant after FDR correction (P.FDR < {fmt_num(ALPHA(ctx), opt)}).",
-    "{top_clause}{null_clause} {.tref('gencor', 'gwas_qc', 'Genetic correlation tab')}"
+    "{top_clause}{null_clause}{.gencor_reliability_text(ctx, tab)} {.tref('gencor', 'gwas_qc', 'Genetic correlation tab')}"
   )}
+
+# LD Hub reliability caveats (columns from gencor_reliability.R; absent from bundles
+# packaged before they existed, in which case nothing is added).
+.gencor_reliability_text <- function(ctx, tab) {
+  if (!all(c("reliability", "reliability_note", "h2_z_1") %in% names(tab))) return("")
+  opt <- ctx$opt; cite <- writeup_ref(ctx, "ldhub")$cite
+  rel <- as.character(tab$reliability); rel[is.na(rel) | !nzchar(rel)] <- "OK"
+  out <- character(0)
+  pr <- gencor_primary_reliability(tab)
+  if (!is.null(pr) && pr$status != "OK") {
+    out <- c(out, gstr(
+      " The submitted GWAS had an LDSC SNP-heritability Z-score of {fmt_num(pr$h2_z, opt)} ",
+      "(mean \u03c7\u00b2 {fmt_num(pr$mean_chi2, opt)}, intercept {fmt_num(pr$intercept, opt)}), ",
+      if (pr$status == "Unreliable")
+        "below the minimum recommended by LD Hub {cite} for interpretable genetic correlations, so these estimates are unreliable."
+      else "short of the levels recommended by LD Hub {cite}, so all estimates should be interpreted with caution."))
+  }
+  # Significant estimates whose partner GWAS fails a criterion (reasons for the
+  # submitted GWAS itself are covered above).
+  partner <- function(note) {
+    r <- trimws(strsplit(note %||% "", ";", fixed = TRUE)[[1]])
+    r <- r[nzchar(r) & !startsWith(r, "this GWAS")]
+    r <- sub("^(reference|other) GWAS ", "", r)
+    # "SNP-h² Z = 3.7 (< 4)" -> "SNP-h² Z = 3.7, below 4" (no nested parentheses)
+    r <- sub(" \\(< ([^)]*)\\)$", ", below \\1", r)
+    r <- sub(" \\(\u2264 ([^)]*)\\)$", ", at most \\1", r)
+    sub(" \\((outside [^)]*)\\)$", ", \\1", r)
+  }
+  sig <- which(!is.na(tab$rg_p_fdr) & tab$rg_p_fdr < ALPHA(ctx) & rel != "OK")
+  lab <- .col(tab, c("label", "name"))
+  items <- character(0)
+  for (i in sig) {
+    r <- partner(as.character(tab$reliability_note[i]))
+    if (length(r)) items <- c(items, gstr("{lab[i]} ({paste(r, collapse = '; ')})"))
+  }
+  if (length(items)) {
+    out <- c(out, gstr(" Among the significant correlations, the estimate{if (length(items) > 1) 's' else ''} with ",
+                       "{oxford(items)} involved {if (length(items) > 1) 'GWAS' else 'a GWAS'} that did not fully meet these criteria and ",
+                       "should be interpreted with caution."))
+  }
+  nu <- sum(rel == "Unreliable"); nc <- sum(rel == "Caution")
+  if (nu + nc > 0) {
+    out <- c(out, gstr(" Under the LD Hub criteria {cite}, {fmt_int(nu)} of the {fmt_int(nrow(tab))} estimates ",
+                       "{if (nu == 1) 'was' else 'were'} classed as unreliable and {fmt_int(nc)} as requiring caution."))
+  }
+  paste(out, collapse = "")
+}
 
 # ---- SNP associations -------------------------------------------------------
 

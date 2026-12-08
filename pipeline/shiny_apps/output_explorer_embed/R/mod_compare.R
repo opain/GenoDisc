@@ -2867,6 +2867,8 @@ gencor_compare_ui <- function(ns) {
       "Ring around a circle"         = "Heatmap: nominal-significant (p < 0.05).",
       "Black square around a circle" = "Heatmap: FDR-significant (p.FDR < 0.05).",
       "Blank cell"                   = "Heatmap: rG could not be estimated for this pair.",
+      "Pale or hollow points (facet)" = GENCOR_REL_LEGEND,
+      "Cross (heatmap)"              = "Estimate fails the LD Hub reliability criteria (see the Reliability column of the table for these and for estimates to interpret with caution).",
       "Values beyond -1 or 1"        = paste0(
         "LDSC does not constrain its estimate, so rG (or its confidence interval) can fall outside -1 to 1. ",
         "This happens when the estimate is imprecise, typically because one trait has low SNP-heritability ",
@@ -2916,6 +2918,7 @@ gencor_compare_ui <- function(ns) {
                                                         "Non-significant"))]
   tier_levels <- c("FDR significant", "Nominal (p < 0.05)", "Non-significant")
   slice[, tier := factor(tier, levels = tier_levels)]
+  slice[, rel := gencor_rel_key(slice)]
 
   # Row order — shared across all facet columns so recurrent traits line up.
   ref_meta <- unique(slice[, .(ref_label, trait_category)])
@@ -2971,8 +2974,8 @@ gencor_compare_ui <- function(ns) {
                           ggplot2::aes(x = rg, y = ref_label,
                                         colour = tier, shape = tier)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55") +
-    ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi), height = 0) +
-    ggplot2::geom_point(size = point_size) +
+    ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi, alpha = rel), height = 0) +
+    gencor_rel_layers(slice, point_size) +
     # Ghost layer AFTER the data layers: the y scale takes its order from the
     # first layer with y values (see build_gencor_plot()).
     ggplot2::geom_point(data = ghost, size = point_size, alpha = 0) +
@@ -2981,13 +2984,14 @@ gencor_compare_ui <- function(ns) {
     ggplot2::scale_shape_manual(values = tier_shapes, limits = tier_levels,
                                  drop = FALSE, name = NULL) +
     ggplot2::guides(
-      colour = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1)),
-      shape  = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1))
+      colour = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1), order = 1),
+      shape  = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1), order = 1)
     ) +
     ggplot2::labs(x = expression("Genetic correlation ("*r[g]*")"), y = NULL) +
     ggplot2::theme_bw(base_size = font_size) +
     ggplot2::theme(
       legend.position = "top",
+      legend.box = "vertical",
       panel.grid.minor = ggplot2::element_blank(),
       strip.background = ggplot2::element_rect(fill = "grey93", colour = NA),
       strip.text = ggplot2::element_text(face = "bold")
@@ -3102,6 +3106,11 @@ gencor_compare_ui <- function(ns) {
                                     nominal_flag = "nom_sig",
                                     fdr_flag = "fdr_sig",
                                     point_size = point_size)
+  # Cross over estimates that fail the LD Hub reliability criteria.
+  unrel <- slice[gencor_rel_key(slice) == "Unreliable"]
+  if (nrow(unrel) > 0)
+    gg <- gg + ggplot2::geom_point(data = unrel, shape = 4, stroke = 1.2,
+                                   size = point_size * 0.7, colour = "grey20")
 
   # When row-faceting we want each band to show only its own traits, so
   # scale_y_discrete must drop unused levels; without this, drop = FALSE
@@ -3342,10 +3351,11 @@ gencor_compare_server <- function(id, gwas_data, selected_gwas_multi) {
         P             = .fmt_sig(slice$rg_p, 3),
         `P.FDR`       = .fmt_sig(slice$rg_p_fdr, 3),
         `N SNPs`      = .fmt_int(slice$n_snps),
+        Reliability   = gencor_reliability_cell(slice),
         check.names = FALSE, stringsAsFactors = FALSE
       )
       DT::datatable(out, rownames = FALSE, filter = "top",
-                     selection = "none",
+                     selection = "none", escape = setdiff(seq_len(ncol(out)), ncol(out)),
                      options = list(pageLength = 20, server = TRUE,
                                      order = list(list(5, "asc"))))
     }, server = TRUE)

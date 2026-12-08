@@ -190,6 +190,9 @@ writeup_bib_to_ris <- function(ctx, pipeline_dir) {
 
 generate_writeup <- function(output, merged_config, manifest, pipeline_dir,
                              opt = writeup_fmt_opts()) {
+  # rG reliability helpers (gencor_primary_reliability) used by results_gencor
+  if (!exists("gencor_primary_reliability", mode = "function"))
+    sys.source(file.path(pipeline_dir, "scripts", "functions", "gencor_reliability.R"), envir = globalenv())
   ctx <- writeup_new_ctx(pipeline_dir, merged_config, opt,
                          schema_version = manifest$schema_version %||% NA)
   specs <- .writeup_specs()

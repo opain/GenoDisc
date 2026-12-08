@@ -18,6 +18,73 @@ detect_gencor_facet_cols <- function(tab) {
   setdiff(names(tab), GENCOR_CORE_COLS)
 }
 
+#' LD Hub reliability (see utils_gencor_reliability.R) as a plot key: "OK" when
+#' the column is absent or empty (older bundles / rows without an estimate).
+gencor_rel_key <- function(tab) {
+  r <- if ("reliability" %in% names(tab)) as.character(tab$reliability) else rep(NA_character_, nrow(tab))
+  r[is.na(r) | !nzchar(r)] <- "OK"
+  r
+}
+GENCOR_REL_ALPHA <- c(OK = 1, Caution = 0.4, Unreliable = 0.75)
+
+GENCOR_REL_LEGEND <- paste0(
+  "Reliability of each estimate, following LD Hub (Zheng et al. 2017). A hollow point is ",
+  "unreliable: either trait has an LDSC SNP-h\u00b2 Z-score below 1.5 or a mean \u03c7\u00b2 of 1.02 or less. ",
+  "A pale point should be interpreted with caution: an SNP-h\u00b2 Z-score below 4 or an LDSC intercept ",
+  "outside 0.9\u20131.1 (an intercept above 1.1 can reflect a very large, polygenic GWAS rather than ",
+  "confounding; below 0.9 usually means genomic control was applied). The Reliability column gives the reason.")
+
+#' Reliability table cell: status (with a warning sign) and the reasons.
+gencor_reliability_cell <- function(tab) {
+  rel <- gencor_rel_key(tab)
+  note <- if ("reliability_note" %in% names(tab)) as.character(tab$reliability_note) else rep("", nrow(tab))
+  note[is.na(note)] <- ""
+  if (!"reliability" %in% names(tab)) return(rep("", nrow(tab)))
+  ifelse(rel == "OK", "OK",
+         sprintf('<span title="%s">&#9888; %s</span><br><small>%s</small>',
+                 htmltools::htmlEscape(note, attribute = TRUE), rel, htmltools::htmlEscape(note)))
+}
+
+#' Banner above the rG plot when the submitted GWAS itself fails an LD Hub
+#' criterion (it then affects every estimate). NULL when it passes.
+gencor_primary_banner <- function(tab) {
+  pr <- gencor_primary_reliability(tab)
+  if (is.null(pr) || pr$status == "OK") return(NULL)
+  unrel <- pr$status == "Unreliable"
+  tags$div(
+    style = paste0("border-left: 4px solid ", if (unrel) "#d62728" else "#ff7f0e",
+                   "; padding: 8px 12px; margin: 8px 0 12px; background: rgba(128,128,128,0.08);"),
+    tags$strong(if (unrel) "\u26a0 Genetic correlations for this GWAS are unreliable"
+                else "\u26a0 Interpret genetic correlations for this GWAS with caution"),
+    tags$p(style = "margin: 4px 0 0;",
+      sprintf("This GWAS has an LDSC SNP-h\u00b2 Z-score of %.1f, mean \u03c7\u00b2 of %.3f and intercept of %.2f (%s). ",
+              pr$h2_z, pr$mean_chi2, pr$intercept, paste(sub("^this GWAS ", "", pr$reasons), collapse = "; ")),
+      if (unrel) "LD Hub (Zheng et al. 2017) advises against interpreting genetic correlations when SNP-h\u00b2 Z < 1.5 or mean \u03c7\u00b2 \u2264 1.02, so every estimate below is affected."
+      else "This affects every estimate below; see \u201cHow to read this plot\u201d.")
+  )
+}
+GENCOR_REL_LABELS <- c(Caution = "Interpret with caution (LD Hub criteria)",
+                       Unreliable = "Unreliable (fails LD Hub criteria)")
+
+#' Point layers + alpha legend for the rG forest plots: caution estimates are
+#' drawn paler, unreliable ones hollow. `d` needs rg, a y column, tier and rel.
+gencor_rel_layers <- function(d, point_size) {
+  unrel <- d[d$rel == "Unreliable", , drop = FALSE]
+  br <- intersect(c("Caution", "Unreliable"), unique(d$rel))
+  list(
+    ggplot2::geom_point(data = d[d$rel != "Unreliable", , drop = FALSE],
+                        ggplot2::aes(alpha = rel), size = point_size),
+    if (nrow(unrel) > 0)
+      ggplot2::geom_point(data = unrel, ggplot2::aes(alpha = rel), size = point_size, stroke = 1.5,
+                          shape = c(0, 2, 1)[as.integer(unrel$tier)]),
+    ggplot2::scale_alpha_manual(values = GENCOR_REL_ALPHA, breaks = br,
+                                labels = GENCOR_REL_LABELS[br], name = NULL,
+                                guide = if (length(br)) ggplot2::guide_legend(override.aes = list(
+                                  shape = c(Caution = 16, Unreliable = 1)[br], colour = "grey35",
+                                  size = point_size + 1, stroke = 1.5), order = 2) else "none")
+  )
+}
+
 build_gencor_plot <- function(tab, sort_choice = "rg", facet_by = NULL,
                                font_size = 14, point_size = 5,
                                theme_fn = ggplot2::theme_bw, title = "") {
@@ -32,6 +99,7 @@ build_gencor_plot <- function(tab, sort_choice = "rg", facet_by = NULL,
                                                         "Non-significant"))]
   tier_levels <- c("FDR significant", "Nominal (p < 0.05)", "Non-significant")
   dt[, tier := factor(tier, levels = tier_levels)]
+  dt[, rel := gencor_rel_key(dt)]
 
   # y-axis order — first factor level renders at the BOTTOM.
   ord <- switch(sort_choice %||% "rg",
@@ -68,8 +136,8 @@ build_gencor_plot <- function(tab, sort_choice = "rg", facet_by = NULL,
 
   p <- ggplot2::ggplot(dt, ggplot2::aes(x = rg, y = label, colour = tier, shape = tier)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55") +
-    ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi), height = 0) +
-    ggplot2::geom_point(size = point_size) +
+    ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lo, xmax = ci_hi, alpha = rel), height = 0) +
+    gencor_rel_layers(dt, point_size) +
     # Ghost layer AFTER the data layers: the y scale takes its order from the
     # first layer with y values, so a leading ghost (one trait) put that trait
     # at the bottom regardless of the chosen sort.
@@ -79,14 +147,15 @@ build_gencor_plot <- function(tab, sort_choice = "rg", facet_by = NULL,
     ggplot2::scale_shape_manual(values = tier_shapes, limits = tier_levels,
                                  drop = FALSE, name = NULL) +
     ggplot2::guides(
-      colour = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1)),
-      shape  = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1))
+      colour = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1), order = 1),
+      shape  = ggplot2::guide_legend(override.aes = list(size = point_size + 1, alpha = 1), order = 1)
     ) +
     ggplot2::labs(x = expression("Genetic correlation ("*r[g]*")"), y = NULL,
                   title = if (nzchar(title)) title else NULL) +
     theme_fn(base_size = font_size) +
     ggplot2::theme(
       legend.position = "top",
+      legend.box = "vertical",
       panel.grid.minor = ggplot2::element_blank(),
       plot.title = ggplot2::element_text(hjust = 0.5, face = "bold")
     )
@@ -741,7 +810,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       req(gwas_data(), selected_gwas())
       d <- gd_read(gwas_data(), selected_gwas(), "gwas_qc")$ldsc_gencor_dat
       if (is.null(d) || is.null(d$table)) return(NULL)
-      d$table
+      data.table::as.data.table(gencor_ensure_reliability(d$table, d$logs))
     })
 
     gencor_table_filtered <- reactive({
@@ -753,6 +822,9 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       }
       if (isTRUE(as.logical(input$gencor_conf_only))) {
         tab <- tab[!is.na(tab$rg_p_fdr) & tab$rg_p_fdr < 0.05, ]
+      }
+      if (isTRUE(input$gencor_hide_unreliable)) {
+        tab <- tab[gencor_rel_key(tab) != "Unreliable", ]
       }
       tab
     })
@@ -779,6 +851,8 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
 
       n <- sum(!is.na(tab$rg))
       height_px <- as.integer(max(220, 40 + 22 * n))
+      # second legend row for the reliability key
+      if (any(gencor_rel_key(tab) != "OK")) height_px <- height_px + 30L
       if (has_facet) {
         n_facets  <- length(unique(tab[[fb]]))
         height_px <- height_px + as.integer(30 * max(n_facets - 1, 0))
@@ -867,6 +941,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
           "Note: rg estimated from externally-munged sumstats can be affected by ",
           "strand-ambiguous SNPs and by low SNP overlap (see N SNPs)."
         ),
+        gencor_primary_banner(tab),
         tags$details(class = "gd-details",
           tags$summary("Filter data"),
           tags$div(class = "gd-details-body",
@@ -892,7 +967,9 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
                 radioButtons(ns("gencor_conf_only"),
                              "Show FDR-significant traits only :",
                              choices = c("True" = T, "False" = F),
-                             selected = F)
+                             selected = F),
+                checkboxInput(ns("gencor_hide_unreliable"),
+                              "Hide unreliable estimates (fail LD Hub criteria)", value = FALSE)
               )
             )
           )
@@ -950,7 +1027,8 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
           "Dashed vertical line" = "rg = 0 (no genetic correlation).",
           "Colour and shape" = paste0(
             "FDR-significant (red square), nominally significant p < 0.05 (orange triangle), ",
-            "or non-significant (grey circle).")
+            "or non-significant (grey circle)."),
+          "Pale or hollow points" = GENCOR_REL_LEGEND
         ), heading = "How to read this plot"),
         br(),
         fluidRow(column(width = 8, dataTableOutput(ns("gencor_table"))))
@@ -968,6 +1046,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       tab <- gencor_table_filtered()
       req(tab)
       show <- tab[, .(label, rg, rg_se, rg_p, rg_p_fdr, n_snps)]
+      show[, reliability := gencor_reliability_cell(tab)]
       refs <- gencor_refs()
       has_refs <- !is.null(refs) && nrow(refs) > 0 && "name" %in% names(tab)
       if (has_refs) {
@@ -982,9 +1061,9 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       )
       datatable(
         show, rownames = FALSE, selection = "none",
-        colnames = c("Secondary trait", "rg", "SE", "p", "FDR p", "N SNPs",
+        colnames = c("Secondary trait", "rg", "SE", "p", "FDR p", "N SNPs", "Reliability",
                      if (has_refs) "Publication"),
-        escape = if (has_refs) seq_len(ncol(show) - 1) else TRUE,
+        escape = setdiff(seq_len(ncol(show)), c(7L, if (has_refs) 8L)),
         options  = list(
           pageLength   = 25,
           order        = list(list(1, 'asc')),
@@ -1201,7 +1280,8 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
             "SE"              = "Standard error of the rg estimate.",
             "p"               = "Bivariate LDSC p-value for rg differing from 0.",
             "FDR p"           = "Benjamini-Hochberg-adjusted p-value across all off-diagonal pairs in the bundle; < 0.05 is the usual significance threshold.",
-            "N SNPs"          = "Number of SNPs LDSC used to estimate rg for this pair."
+            "N SNPs"          = "Number of SNPs LDSC used to estimate rg for this pair.",
+            "Reliability"     = "LD Hub criteria (Zheng et al. 2017): Unreliable if either GWAS has an LDSC SNP-h\u00b2 Z-score below 1.5 or a mean \u03c7\u00b2 of 1.02 or less; Caution if a SNP-h\u00b2 Z-score is below 4 or an LDSC intercept is outside 0.9\u20131.1."
           ), heading = "Column guide")
         )
       )
@@ -1241,12 +1321,29 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
         "Rows / columns" = "Each row and each column is a primary GWAS in this bundle; a cell (row i, column j) is the bivariate LDSC genetic correlation between GWAS i and GWAS j.",
         "Colour"         = "Genetic correlation: red = positive rg (traits share direction of effect), blue = negative rg (opposing direction), near-white = ~zero. Colour is stretched around zero so weak-but-real signals still show direction.",
         "Cell number"    = "Point estimate of rg. Trailing '*' = FDR-significant off-diagonal pair (BH across the bundle, adjusted p < 0.05).",
-        "Diagonal"       = "Self-correlation, fixed at rg = 1 by construction (drawn to keep the grid square)."
+        "Diagonal"       = "Self-correlation, fixed at rg = 1 by construction (drawn to keep the grid square).",
+        "Small cross"    = "Estimate fails the LD Hub reliability criteria (Zheng et al. 2017): one of the two GWAS has an LDSC SNP-h\u00b2 Z-score below 1.5 or a mean \u03c7\u00b2 of 1.02 or less. Flagged pairs and the reasons are listed below the plot."
       )
+      # Pairs flagged Caution / Unreliable, one line per unordered pair.
+      long <- gencor_within_long_filtered()
+      flag_ui <- NULL
+      if (!is.null(long) && nrow(long) > 0) {
+        f <- long[gencor_rel_key(long) != "OK" & gwas_row != gwas_col]
+        if (nrow(f) > 0) {
+          f[, pair := ifelse(gwas_row < gwas_col, paste(gwas_row, gwas_col), paste(gwas_col, gwas_row))]
+          f <- f[!duplicated(pair)]
+          flag_ui <- tags$div(style = "margin-top: 8px;",
+            tags$strong("Reliability flags (LD Hub criteria)"),
+            tags$ul(lapply(seq_len(nrow(f)), function(i) tags$li(sprintf("%s \u2013 %s: %s (%s)",
+              f$label_row[i], f$label_col[i], f$reliability[i],
+              gsub("this GWAS", f$label_row[i], gsub("other GWAS", f$label_col[i], f$reliability_note[i], fixed = TRUE), fixed = TRUE))))))
+        }
+      }
       tagList(
         plotOutput(session$ns("gencor_within_heatmap"),
                     height = paste0(gencor_within_dim()$height_px, "px"),
                     width  = paste0(gencor_within_dim()$width_px,  "px")),
+        flag_ui,
         gd_legend(legend_items, heading = "How to read this plot")
       )
     })
@@ -1330,6 +1427,9 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       # Off-diagonal pairs only for the table; diagonal is trivially 1.
       off <- long[as.character(long$gwas_row) != as.character(long$gwas_col)]
       if (nrow(off) == 0) return(NULL)
+      off <- data.table::copy(off)
+      off[, reliability_note := mapply(function(n, a, b) gsub("this GWAS", a, gsub("other GWAS", b, n, fixed = TRUE), fixed = TRUE),
+                                       reliability_note, label_row, label_col)]
       show <- data.frame(
         `GWAS 1`  = off$label_row,
         `GWAS 2`  = off$label_col,
@@ -1338,10 +1438,11 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
         p         = off$rg_p,
         `FDR p`   = off$rg_p_fdr,
         `N SNPs`  = off$n_snps,
+        Reliability = gencor_reliability_cell(off),
         check.names = FALSE, stringsAsFactors = FALSE
       )
       DT::datatable(
-        show, rownames = FALSE, selection = "none",
+        show, rownames = FALSE, selection = "none", escape = setdiff(seq_len(ncol(show)), ncol(show)),
         options = list(pageLength = 25, order = list(list(3, "asc")))
       ) %>%
         DT::formatRound(columns = c("rg", "SE"), digits = 3) %>%

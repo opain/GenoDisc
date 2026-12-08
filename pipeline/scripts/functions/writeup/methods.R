@@ -133,7 +133,10 @@ methods_gencor <- function(ctx, g, meta) {
     "Genetic correlations were estimated with {tool} between the submitted ",
     "summary statistics and {oxford(parts)}. ",
     "Correlations were corrected for multiple testing across all tested pairs using the ",
-    "Benjamini–Hochberg procedure."
+    "Benjamini–Hochberg procedure. Following LD Hub {writeup_ref(ctx, 'ldhub')$cite}, an estimate ",
+    "was classed as unreliable when either trait had an LDSC SNP-heritability Z-score below 1.5 ",
+    "or a mean \u03c7\u00b2 of 1.02 or less, and as requiring caution when either trait had a ",
+    "SNP-heritability Z-score below 4 or an LDSC intercept outside 0.9\u20131.1."
   )
 }
 

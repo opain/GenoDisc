@@ -21,6 +21,7 @@ options(pipeline_dir = opt$pipeline_dir)
 
 library(data.table)
 source(file.path(opt$pipeline_dir, 'scripts', 'functions', 'utils_functions.R'))
+source(file.path(opt$pipeline_dir, 'scripts', 'functions', 'gencor_reliability.R'))
 
 outdir <- read_param(config = opt$config_file, param = 'outdir', return_obj = F)
 
@@ -137,6 +138,15 @@ if (length(extra_cols) > 0) {
   extras <- secondary[idx, ..extra_cols]
   res <- cbind(res, extras)
 }
+
+# LD Hub reliability of each estimate (both traits' SNP-h2 Z, mean chi^2 and
+# intercept, read from the same per-pair logs); see gencor_reliability.R.
+pair_logs <- setNames(lapply(res$name, function(nm) {
+  f <- file.path(gencor_dir, paste0(opt$gwas, '__', nm, '.log'))
+  if (file.exists(f)) readLines(f, warn = FALSE) else character(0)
+}), res$name)
+res <- gencor_add_reliability(res, pair_logs,
+  who = c('this GWAS', if (!is.na(opt$secondary_list)) 'other GWAS' else 'reference GWAS'))
 
 core_cols <- c('name', 'label', 'rg', 'rg_se', 'rg_p', 'rg_p_fdr', 'n_snps', 'gcov_int')
 setcolorder(res, c(core_cols, setdiff(names(res), core_cols)))
