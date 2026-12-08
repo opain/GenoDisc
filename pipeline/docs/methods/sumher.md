@@ -97,7 +97,9 @@ prevalence/ascertainment). SNP-h² and its SD are read from the final (all-SNPs)
 - **Large-effect loci:** heritability models are biased by very-large-effect predictors; `--cutoff` (0.01)
   down-weights/excludes them. The excluded count is recorded (`n_excluded_cutoff`).
 - **Unsupported population:** EUR/EAS/SAS/AFR only (AMR skipped — no BLD-LDAK HapMap3 tagging).
-- **Ambiguous sample size:** observed-scale only; GenoDisc uploads may carry total N or Neff, so
-  liability-scale conversion (prevalence/ascertainment) is deliberately not attempted.
+- **Ambiguous sample size:** SumHer runs observed-scale only (no `--prevalence/--ascertainment`),
+  because GenoDisc uploads may carry total N or Neff. Liability-scale conversion is applied after the
+  fact in the Output Viewer from user-supplied K and P (P = 0.5 for Neff), the same as for
+  LDSC and SBayesRC.
 - **SumHer vs LDSC vs SBayesRC:** different heritability models — divergent estimates are expected and do
   not by themselves indicate an error.

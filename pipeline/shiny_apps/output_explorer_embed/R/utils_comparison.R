@@ -1326,6 +1326,24 @@ build_heritability_long <- function(gd, gwas_vec) {
   data.table::rbindlist(rows, use.names = TRUE, fill = TRUE)
 }
 
+#' Observed-to-liability scale conversion factor for SNP-h² (Lee et al. 2011)
+#'
+#' h2_liab = h2_obs * K^2 (1-K)^2 / (P (1-P) z^2), z = dnorm(qnorm(1-K)).
+#' The same factor as LDSC's --samp-prev/--pop-prev; SEs / SDs scale by it too.
+#'
+#' @param K population prevalence (vector)
+#' @param P sample prevalence (proportion of cases; 0.5 for effective-N sumstats)
+#' @return numeric vector; NA where K or P is missing or outside (0, 1)
+liability_factor <- function(K, P) {
+  K <- suppressWarnings(as.numeric(K))
+  P <- suppressWarnings(as.numeric(P))
+  ok <- !is.na(K) & !is.na(P) & K > 0 & K < 1 & P > 0 & P < 1
+  out <- rep(NA_real_, length(ok))
+  z <- stats::dnorm(stats::qnorm(1 - K[ok]))
+  out[ok] <- K[ok]^2 * (1 - K[ok])^2 / (P[ok] * (1 - P[ok]) * z^2)
+  out
+}
+
 #' Order the selected GWAS for display
 #'
 #' Applied to the column order of comparison matrices. Requires the QC table

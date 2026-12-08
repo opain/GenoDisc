@@ -367,8 +367,8 @@ cols <- list(
   list(Column = '`path`', Description = 'Path to the GWAS summary statistics file (plain text or gzipped)', Required = 'Yes', Example = '`data/COAD01.gz`'),
   list(Column = '`population`', Description = 'Super-population code: AFR, AMR, EAS, EUR, or SAS', Required = 'Yes', Example = '`EUR`'),
   list(Column = '`n`', Description = 'Total sample size (use `NA` if provided in the summary statistics file)', Required = 'No', Example = '`NA`'),
-  list(Column = '`sampling`', Description = 'Proportion of cases in the sample (binary traits only)', Required = 'Binary only', Example = '`0.33`'),
-  list(Column = '`prevalence`', Description = 'Population prevalence of the trait (binary traits only)', Required = 'Binary only', Example = '`0.03`'),
+  list(Column = '`sampling`', Description = 'Proportion of cases in the sample (binary traits only); pre-fills P for the viewer\'s liability-scale SNP-h² (use 0.5 if `n` is effective N)', Required = 'Binary only', Example = '`0.33`'),
+  list(Column = '`prevalence`', Description = 'Population prevalence of the trait (binary traits only); pre-fills K for the viewer\'s liability-scale SNP-h²; with `sampling`, also adds it to the write-up', Required = 'Binary only', Example = '`0.03`'),
   list(Column = '`mean`', Description = 'Phenotype mean (continuous traits only)', Required = 'Continuous only', Example = '`NA`'),
   list(Column = '`sd`', Description = 'Phenotype standard deviation (continuous traits only)', Required = 'Continuous only', Example = '`NA`'),
   list(Column = '`label`', Description = 'Human-readable phenotype name (used in reports)', Required = 'Yes', Example = '`"Coronary Artery Disease"`')

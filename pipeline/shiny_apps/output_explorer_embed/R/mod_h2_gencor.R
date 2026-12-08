@@ -195,6 +195,25 @@ h2GencorUI <- function(id) {
     title = "SNP-h² & rG",
     br(),
     p("SNP-based heritability (LDSC, SBayesRC and SumHer) and cross-trait genetic correlations (bivariate LDSC). The three heritability methods assume different models, so their estimates are not expected to agree."),
+    tags$details(class = "gd-details",
+      tags$summary("Heritability scale (observed / liability)"),
+      tags$div(class = "gd-details-body",
+        radioButtons(ns("h2_scale"), NULL, inline = TRUE,
+                     choices = c("Observed scale" = "observed",
+                                 "Also show liability scale (binary traits)" = "liability")),
+        conditionalPanel(
+          condition = sprintf("input['%s'] == 'liability'", ns("h2_scale")),
+          p(style = "color:#6c757d;",
+            "Enter the population prevalence (K) and sample prevalence (P) of each binary trait. ",
+            "P is the proportion of cases in the GWAS sample: use 0.5 if the GWAS N is the effective ",
+            "sample size (Neff, common for meta-analyses), otherwise cases / (cases + controls). ",
+            "Liability-scale estimates are added to the LDSC, SBayesRC and SumHer tables; GWAS ",
+            "without both K and P are left on the observed scale. Genetic correlations and ",
+            "enrichment ratios do not depend on the scale."),
+          uiOutput(ns("liab_inputs"))
+        )
+      )
+    ),
     hr(),
     tabsetPanel(
       id = ns("h2_gencor_tabs"),
@@ -308,6 +327,83 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       build_heritability_long(gwas_data(), h2_gwas_vec())
     })
 
+    # -------------------------------------------------------------------
+    # Liability-scale conversion: per-GWAS population prevalence (K) and sample
+    # prevalence (P), pre-filled from gwas_list `prevalence` / `sampling` when the
+    # submission supplied them (otherwise blank: no conversion until both are set).
+    # liab() is NULL on the observed scale, else data.frame(gwas, K, P, factor).
+    # -------------------------------------------------------------------
+
+    liab_id <- function(prefix, g) paste0(prefix, gsub("[^A-Za-z0-9_]", "_", g))
+
+    gl_value <- function(g, col) {
+      gl <- gwas_list()
+      if (!is.data.frame(gl) || !all(c("name", col) %in% names(gl))) return(NA_real_)
+      v <- suppressWarnings(as.numeric(gl[[col]][as.character(gl$name) == g]))
+      if (length(v) == 0 || is.na(v[1]) || v[1] <= 0 || v[1] >= 1) NA_real_ else v[1]
+    }
+
+    output$liab_inputs <- renderUI({
+      gvec <- h2_gwas_vec()
+      req(length(gvec) > 0)
+      rows <- lapply(gvec, function(g) {
+        k_id <- liab_id("liabK_", g); p_id <- liab_id("liabP_", g)
+        k0 <- isolate(input[[k_id]]) %||% gl_value(g, "prevalence")
+        p0 <- isolate(input[[p_id]]) %||% gl_value(g, "sampling")
+        cell <- "padding-right:32px; vertical-align:middle;"
+        tags$tr(
+          tags$td(style = cell, g),
+          tags$td(style = cell, numericInput(ns(k_id), NULL, value = k0, min = 0, max = 1, step = 0.001, width = "130px")),
+          tags$td(style = cell, numericInput(ns(p_id), NULL, value = p0, min = 0, max = 1, step = 0.01, width = "130px"))
+        )
+      })
+      th <- function(x) tags$th(style = "padding-right:32px;", x)
+      tags$table(class = "gd-liab-inputs",
+        tags$thead(tags$tr(th("GWAS"), th("Population prevalence (K)"),
+                           th("Sample prevalence (P)"))),
+        tags$tbody(rows))
+    })
+
+    liab <- reactive({
+      if (!identical(input$h2_scale, "liability")) return(NULL)
+      gvec <- h2_gwas_vec()
+      if (length(gvec) == 0) return(NULL)
+      K <- vapply(gvec, function(g) as.numeric(input[[liab_id("liabK_", g)]] %||% NA_real_), numeric(1))
+      P <- vapply(gvec, function(g) as.numeric(input[[liab_id("liabP_", g)]] %||% NA_real_), numeric(1))
+      data.frame(gwas = gvec, K = K, P = P, factor = liability_factor(K, P),
+                 stringsAsFactors = FALSE)
+    })
+
+    # Columns appended to each h² table on the liability scale. `est`/`se` are
+    # observed-scale vectors aligned with `gwas`; `digits` matches the table.
+    liab_cols <- function(gwas, est, se, digits = 3, label = "Liability SNP-h² (SE)") {
+      l <- liab()
+      if (is.null(l)) return(NULL)
+      i <- match(gwas, l$gwas)
+      f <- l$factor[i]
+      fmt <- sprintf("%%.%df (%%.%df)", digits, digits)
+      out <- data.frame(
+        `K (pop. prev.)`    = ifelse(is.na(l$K[i]), "—", formatC(l$K[i], format = "g", digits = 3)),
+        `P (sample prev.)`  = ifelse(is.na(f), "—", formatC(l$P[i], format = "g", digits = 3)),
+        x = ifelse(is.na(f) | is.na(est), "—", sprintf(fmt, est * f, se * f)),
+        check.names = FALSE, stringsAsFactors = FALSE)
+      names(out)[3] <- label
+      out
+    }
+
+    liab_legend <- function() {
+      if (is.null(liab())) return(list())
+      list(
+        "Liability SNP-h²" = paste0(
+          "SNP-h² transformed to the liability scale (Lee et al. 2011, AJHG 88:294-305) as ",
+          "h²(obs) × K²(1−K)² / (P(1−P)·z²), where z is the standard normal density at the ",
+          "liability threshold for prevalence K. The SE/SD is scaled by the same factor; Z and P ",
+          "are unchanged. Only meaningful for binary traits; sensitive to the choice of K and P."),
+        "K / P" = paste0(
+          "Population prevalence and sample prevalence (proportion of cases) used for the ",
+          "conversion. Use P = 0.5 when the GWAS N is the effective sample size."))
+    }
+
     output$h2_table <- DT::renderDT({
       req(config_flags())
       cf <- config_flags()
@@ -330,6 +426,8 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
                                    formatC(p, format = "g", digits = 3)),
         check.names = FALSE, stringsAsFactors = FALSE
       )
+      lc <- liab_cols(d$gwas, d$h2, d$h2_se)
+      if (!is.null(lc)) out <- cbind(out, lc)
       DT::datatable(
         out, rownames = FALSE, escape = FALSE, selection = "none",
         options = list(dom = "t", paging = FALSE, ordering = FALSE)
@@ -347,7 +445,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
           "Enable ldsc in the pipeline config to populate this view."
         ))
       }
-      gd_legend(list(
+      gd_legend(c(list(
         "SNP-h²"          = paste0(
           "SNP-based heritability — the proportion of trait variance ",
           "explained by common SNPs, estimated by LD-score regression on ",
@@ -362,7 +460,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
         "See also"        = paste0(
           "The LDSC intercept — a QC-relevant statistic — is shown on ",
           "the GWAS QC tab.")
-      ))
+      ), liab_legend()))
     })
 
     # -------------------------------------------------------------------
@@ -386,13 +484,19 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
           `SNP-h² (mean (SD))`   = if (is.null(v$h2_mean) || is.na(v$h2_mean)) "—" else sprintf("%.3f (%.3f)", v$h2_mean, v$h2_sd),
           `Non-zero SNPs`        = if (is.null(v$n_nonzero) || is.na(v$n_nonzero)) "—" else formatC(round(v$n_nonzero), format = "d", big.mark = ","),
           `Polygenicity (π)`     = if (is.null(v$pi_est) || is.na(v$pi_est)) "—" else formatC(v$pi_est, format = "g", digits = 3),
+          h2_mean = if (is.null(v$h2_mean)) NA_real_ else as.numeric(v$h2_mean),
+          h2_sd   = if (is.null(v$h2_sd))   NA_real_ else as.numeric(v$h2_sd),
           check.names = FALSE, stringsAsFactors = FALSE
         )
       })
       rows <- Filter(Negate(is.null), rows)
       if (length(rows) == 0) return(NULL)
+      out <- do.call(rbind, rows)
+      lc <- liab_cols(out$GWAS, out$h2_mean, out$h2_sd, label = "Liability SNP-h² (mean (SD))")
+      out$h2_mean <- NULL; out$h2_sd <- NULL
+      if (!is.null(lc)) out <- cbind(out, lc)
       DT::datatable(
-        do.call(rbind, rows), rownames = FALSE, escape = FALSE, selection = "none",
+        out, rownames = FALSE, escape = FALSE, selection = "none",
         options = list(dom = "t", paging = FALSE, ordering = FALSE)
       )
     })
@@ -408,7 +512,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
           "Enable sbayesrc_r in the pipeline config to populate this view."
         ))
       }
-      gd_legend(list(
+      gd_legend(c(list(
         "SNP-h² (mean (SD))" = paste0(
           "SNP-based heritability from SBayesRC — a Bayesian, annotation-informed mixed model ",
           "over a genome-wide eigen-decomposed UKB HapMap3 LD reference. Reported as the ",
@@ -422,7 +526,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
         "Reference"          = paste0(
           "SBayesRC: Zheng et al. 2024, Nature Genetics ",
           "(github.com/zhilizheng/SBayesRC).")
-      ))
+      ), liab_legend()))
     })
 
     # SBayesRC (R package) functional-annotation h2 enrichment, over every GWAS in
@@ -528,8 +632,14 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
           check.names = FALSE, stringsAsFactors = FALSE
         )
       })
+      out <- do.call(rbind, rows)
+      num <- function(x) if (is.null(x)) NA_real_ else as.numeric(x)
+      lc <- liab_cols(out$GWAS, vapply(vals, function(v) num(v$h2), numeric(1)),
+                      vapply(vals, function(v) num(v$h2_sd), numeric(1)),
+                      digits = 4, label = "Liability SNP-h² (SD)")
+      if (!is.null(lc)) out <- cbind(out, lc)
       DT::datatable(
-        do.call(rbind, rows), rownames = FALSE, escape = FALSE, selection = "none",
+        out, rownames = FALSE, escape = FALSE, selection = "none",
         options = list(dom = "t", paging = FALSE, ordering = FALSE)
       )
     })
@@ -548,7 +658,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
       tagList(
         p(style = "color: #6c757d; font-style: italic;",
           "SumHer, LDSC and SBayesRC assume different heritability models, so their estimates are not expected to agree."),
-        gd_legend(list(
+        gd_legend(c(list(
           "SNP-h² (SD)"       = paste0(
             "SNP-based heritability from LDAK SumHer using the BLD-LDAK heritability model over a ",
             "pre-computed HapMap3 tagging file, on the observed scale. Reported as the point estimate ",
@@ -560,7 +670,7 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
           "Reference"         = paste0(
             "SumHer: Speed & Balding 2019, Nature Genetics 51:277-284. BLD-LDAK model: Speed, Holmes & ",
             "Balding 2020, Nature Genetics 52:458-462. LDAK: dougspeed.com (GPLv3).")
-        ))
+        ), liab_legend()))
       )
     })
 

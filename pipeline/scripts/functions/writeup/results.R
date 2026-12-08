@@ -31,12 +31,30 @@ ALPHA <- function(ctx) param(ctx, "fdr_alpha") %||% 0.05
 
 # ---- heritability -----------------------------------------------------------
 
+# Liability-scale clause (Lee et al. 2011) when the submission supplied a population
+# prevalence K AND sample prevalence P for this GWAS (gwas_list `prevalence` /
+# `sampling`); no default P, since 0.5 is only right for effective-N sumstats. Same
+# factor as the viewer's liability_factor() and LDSC's --samp-prev/--pop-prev.
+.liab_clause <- function(ctx, meta, est, se, se_lab = "SE") {
+  num <- function(x) { x <- suppressWarnings(as.numeric(x %||% NA)); if (length(x) == 0) NA_real_ else x[1] }
+  K <- num(meta$prevalence); P <- num(meta$sampling)
+  est <- num(est); se <- num(se)
+  if (is.na(K) || K <= 0 || K >= 1 || is.na(P) || P <= 0 || P >= 1 || is.na(est)) return("")
+  f <- K^2 * (1 - K)^2 / (P * (1 - P) * stats::dnorm(stats::qnorm(1 - K))^2)
+  opt <- ctx$opt
+  cite <- writeup_ref(ctx, "liability_h2")$cite
+  gstr("; {fmt_num(est * f, opt)} ({se_lab} {fmt_num(se * f, opt)}) on the liability scale, ",
+       "assuming a population prevalence of {fmt_num(K, opt)} and a sample prevalence of ",
+       "{fmt_num(P, opt)} {cite}")
+}
+
 results_ldsc_h2 <- function(ctx, g, meta) {
   v <- pluck(g, "gwas_qc", "ldsc_dat", "val"); if (is.null(v)) return(NULL)
   opt <- ctx$opt
   gstr(
     "LD-score regression estimated the observed-scale SNP-based heritability at ",
-    "{fmt_num(v$obs_h2_est, opt)} (SE {fmt_num(v$obs_h2_se, opt)}) with an LD-score ",
+    "{fmt_num(v$obs_h2_est, opt)} (SE {fmt_num(v$obs_h2_se, opt)})",
+    "{.liab_clause(ctx, meta, v$obs_h2_est, v$obs_h2_se)}, with an LD-score ",
     "regression intercept of {fmt_num(v$int_est, opt)} (SE {fmt_num(v$int_se, opt)}) ",
     "{.tref('ldsc-h2', 'gwas_qc', 'Heritability tab')}."
   )}
@@ -46,7 +64,8 @@ results_sbayesrc <- function(ctx, g, meta) {
   opt <- ctx$opt
   gstr(
     "SBayesRC estimated the SNP-based heritability at {fmt_num(v$h2_mode, opt)} ",
-    "(95% HPD {fmt_ci(v$h2_hpd_low, v$h2_hpd_high, opt)}), with {fmt_int(v$n_nonzero)} of ",
+    "(95% HPD {fmt_ci(v$h2_hpd_low, v$h2_hpd_high, opt)})",
+    "{.liab_clause(ctx, meta, v$h2_mode, v$h2_sd, 'SD')}, with {fmt_int(v$n_nonzero)} of ",
     "{fmt_int(v$n_snp_total)} variants estimated to have non-zero effect ",
     "{.tref('sbayesrc', 'gwas_qc', 'Heritability tab')}."
   )}
@@ -57,7 +76,8 @@ results_sumher <- function(ctx, g, meta) {
   warn <- if (isTRUE(v$missing_warning)) gstr(" (note: {fmt_pct(v$prop_missing, opt)} of reference tagging predictors were absent after QC)") else ""
   gstr(
     "SumHer estimated the SNP-based heritability at {fmt_num(v$h2, opt)} ",
-    "(SE {fmt_num(v$h2_sd, opt)}) under the {v$model} model{warn} ",
+    "(SE {fmt_num(v$h2_sd, opt)}) under the {v$model} model{warn}",
+    "{.liab_clause(ctx, meta, v$h2, v$h2_sd)} ",
     "{.tref('sumher', 'gwas_qc', 'Heritability tab')}."
   )}
 

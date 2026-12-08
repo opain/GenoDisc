@@ -231,6 +231,7 @@ referencesServer <- function(id, gwas_data = NULL) {
         cite('LD Score Regression', 'https://github.com/bulik/ldsc', pubmed('25642630'), 'Software', 'Estimate SNP-h2 and LD-score intercept'),
         cite('SBayesRC', 'https://github.com/zhilizheng/SBayesRC', pubmed('38689000'), 'Software', 'Estimate SNP-h2, polygenicity and functional-annotation heritability enrichment'),
         cite('SumHer (LDAK)', 'https://dougspeed.com/', pubmed('30510236'), 'Software', 'Estimate SNP-h2 and functional-annotation heritability enrichment (BLD-LDAK model)'),
+        cite('Liability-scale SNP-h2 transformation', 'https://doi.org/10.1016/j.ajhg.2011.02.002', pubmed('21376301'), 'Method', 'Optional conversion of observed-scale SNP-h2 to the liability scale (binary traits)'),
         cite('Manc-COJO', 'https://github.com/light156/multi-ancestry-COJO', doi('10.1038/s41588-026-02799-1'), 'Software', 'Conditional & joint analysis for independent association signals'),
         cite('SuSiE', 'https://stephenslab.github.io/susie-paper', pubmed('35853082'), 'Software', 'Variant-level finemapping'),
         cite('FUSION', 'http://gusevlab.org/projects/fusion/', pubmed('26854917'), 'Software', 'Perform TWAS/PWAS'),

@@ -24,6 +24,25 @@ test_that("LDSC methods + results emitted when the block ran, NULL otherwise", {
   expect_null(results_ldsc_h2(ctx, fx_gwas_null(), NULL))
 })
 
+test_that("liability-scale h2 added (with Lee 2011 cite) only when a prevalence is supplied", {
+  ctx <- new_ctx(); g <- fx_gwas_full()
+  v <- g$gwas_qc$ldsc_dat$val
+  # no prevalence (or NA from Django) -> observed scale only, no citation pulled in
+  expect_false(grepl("liability", results_ldsc_h2(ctx, g, list(prevalence = NA, sampling = NA))))
+  expect_false("lee2011liability" %in% ctx$bibkeys_used)
+  # K without P -> no conversion (no default P)
+  expect_false(grepl("liability", results_ldsc_h2(ctx, g, list(prevalence = 0.01, sampling = NA))))
+  # K = 0.01, P = 0.5 -> same factor as LDSC --samp-prev 0.5 --pop-prev 0.01
+  f <- 0.01^2 * 0.99^2 / (0.25 * dnorm(qnorm(0.99))^2)
+  p <- results_ldsc_h2(ctx, g, list(prevalence = 0.01, sampling = 0.5))
+  expect_true(grepl("on the liability scale", p))
+  expect_true(grepl(fmt_num(v$obs_h2_est * f, ctx$opt), p, fixed = TRUE))
+  expect_true(grepl("sample prevalence of 0.5", p))
+  expect_true(grepl("@lee2011liability", p, fixed = TRUE))
+  # out-of-range K ignored
+  expect_false(grepl("liability", results_ldsc_h2(new_ctx(), g, list(prevalence = 1.5, sampling = 0.5))))
+})
+
 test_that("a not-run block (COJO requested but absent) yields NULL paragraphs", {
   ctx <- new_ctx(); g <- fx_gwas_full()   # cojo = NULL in fixture
   expect_null(methods_cojo(ctx, g, NULL))

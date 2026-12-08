@@ -45,6 +45,13 @@ software:
     bibkey: [speed2017sumher]
     used_by: [sumher]
 
+  - key: liability_h2
+    name: observed-to-liability scale SNP-h² transformation
+    version: "n/a"
+    bibkey: [lee2011liability]
+    used_by: []
+    notes: "Cited only when a GWAS has a population prevalence (gwas_list `prevalence`)."
+
   - key: gcta_cojo
     name: GCTA-COJO
     version: "gcta v1.94.0Beta"
