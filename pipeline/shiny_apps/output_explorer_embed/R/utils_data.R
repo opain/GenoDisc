@@ -297,6 +297,25 @@ load_gene_positions <- local({
   }
 })
 
+#' Load the bundled between-label expression correlations (cached)
+#'
+#' Reads data/label_correlations.rds (built by pipeline/scripts/make_shiny_label_correlations.R):
+#' list(tissue, stage, age), each with $raw and $resid correlation matrices (tissue also
+#' $group). Returns NULL if the file is absent, in which case the correlation sections are
+#' not shown.
+load_label_correlations <- local({
+  cache <- NULL
+  loaded <- FALSE
+  function() {
+    if (loaded) return(cache)
+    loaded <<- TRUE
+    hit <- c(file.path("data", "label_correlations.rds"))
+    hit <- hit[file.exists(hit)][1]
+    cache <<- if (is.na(hit)) NULL else readRDS(hit)
+    cache
+  }
+})
+
 #' Resolve a genomic position for each feature via one canonical reference
 #'
 #' Deterministically maps each gene id to a single GRCh37 position using the

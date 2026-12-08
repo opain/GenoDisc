@@ -23,6 +23,52 @@ enr_theme_fn <- function(name) {
   )
 }
 
+#' Collapsed "Correlation between ..." section shown at the bottom of the Tissue
+#' (kind = "tissue") and Developmental stage (kind = "brainspan") tabs. The
+#' matrices are GWAS-independent and shipped with the viewer; NULL if absent.
+#' The <details> fires Shiny's "shown" event on opening so the plot renders.
+label_corr_ui <- function(ns, kind) {
+  if (is.null(load_label_correlations())) return(NULL)
+  bs <- kind == "brainspan"
+  what <- if (bs) "developmental stages (or ages)" else "tissues"
+  tags$details(class = "gd-details",
+    ontoggle = "if (this.open) $(this).find('.shiny-bound-output').trigger('shown');",
+    tags$summary(if (bs) "Correlation between developmental stages" else "Correlation between tissues"),
+    tags$div(class = "gd-details-body",
+      tags$p(class = "gd-details-intro", paste0(
+        "Pearson correlation across genes between the expression profiles of the ", what,
+        ". The default shows each profile after removing the average expression across all ",
+        if (bs) "labels" else "tissues",
+        ", which is the component MAGMA tests. Strongly correlated ", what,
+        " carry largely the same signal, so the conditional analysis usually retains only one of them; ",
+        "negatively correlated ones carry distinct signals. These correlations depend only on the reference expression data, not on your GWAS.")),
+      fluidRow(
+        if (bs) column(3, radioButtons(ns("corr_bs_type"), "Show:",
+                                       c("Stages" = "stage", "Ages" = "age"), inline = TRUE)),
+        column(6, radioButtons(ns(paste0("corr_", kind, "_scale")), "Correlation of:",
+                               c("Expression after removing the average (what MAGMA tests)" = "resid",
+                                 "Expression" = "raw")))
+      ),
+      tags$div(style = if (bs) "max-width: 800px;" else "max-width: 1000px;",
+        plotOutput(ns(paste0("corr_", kind, "_plot")), height = "auto"))
+    ))
+}
+
+#' Heatmap of one correlation matrix (labels in the matrix's own order).
+build_label_corr_plot <- function(m, fs = 11) {
+  lv <- colnames(m)
+  df <- data.frame(a = factor(rep(lv, each = length(lv)), levels = lv),
+                   b = factor(rep(lv, length(lv)), levels = rev(lv)), r = as.vector(m))
+  p <- ggplot(df, aes(a, b, fill = r)) + geom_tile() +
+    scale_fill_gradient2(low = "#2166ac", mid = "white", high = "#b2182b", midpoint = 0,
+                         limits = c(-1, 1), name = "r") +
+    labs(x = NULL, y = NULL) + coord_fixed() +
+    theme_minimal(base_size = fs) +
+    theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5), panel.grid = element_blank())
+  if (length(lv) <= 11) p <- p + geom_text(aes(label = sprintf("%.2f", r)), size = fs * 0.25)
+  p
+}
+
 #' Custom legend-key glyph for the tissue lollipop plots (single- and
 #' multi-GWAS). Draws a plain filled circle for the first two levels of the
 #' fill scale ("Not FDR-significant", "FDR-significant"), and a composite
@@ -1178,7 +1224,8 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
       if (cf$tissue_magma && in_compare) {
         tissue_tab <- tabPanel(
           title = "Tissue", br(),
-          tissue_compare_ui(NS(ns("tissue_compare")))
+          tissue_compare_ui(NS(ns("tissue_compare"))),
+          label_corr_ui(ns, "tissue"), br()
         )
       } else if (cf$tissue_magma) {
         # Anchored to parent_selected_gwas so picker changes don't
@@ -1271,6 +1318,7 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
             br(),
             fluidRow(column(width = 8, dataTableOutput(ns("tx_tissue_table")))),
             enr_legend("tissue"),
+            label_corr_ui(ns, "tissue"),
             br()
           )
         }
@@ -1283,7 +1331,8 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
       if (isTRUE(cf$brainspan_magma) && in_compare) {
         brainspan_tab <- tabPanel(
           title = "Developmental stage", br(),
-          tissue_compare_ui(NS(ns("brainspan_compare")), kind = "brainspan")
+          tissue_compare_ui(NS(ns("brainspan_compare")), kind = "brainspan"),
+          label_corr_ui(ns, "brainspan"), br()
         )
       } else if (isTRUE(cf$brainspan_magma)) {
         bs_any <- !is.null(build_brainspan_data(gwas_data(), parent_selected_gwas(), "stage")) ||
@@ -1369,6 +1418,7 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
             br(),
             fluidRow(column(width = 8, dataTableOutput(ns("tx_bs_table")))),
             enr_legend("brainspan"),
+            label_corr_ui(ns, "brainspan"),
             br()
           )
         }
@@ -3089,6 +3139,21 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
         grDevices::dev.off()
       }
     )
+
+    # Between-label expression correlation heatmaps (collapsed sections at the
+    # bottom of the Tissue / Developmental stage tabs; see label_corr_ui()).
+    corr_mat <- function(set, scale) {
+      lc <- load_label_correlations(); req(lc, lc[[set]])
+      lc[[set]][[if (identical(scale, "raw")) "raw" else "resid"]]
+    }
+    corr_height <- function(n) round(max(350, 160 + 16 * n))
+    output$corr_tissue_plot <- renderPlot(height = function() corr_height(54), {
+      print(build_label_corr_plot(corr_mat("tissue", input$corr_tissue_scale), fs = 10))
+    })
+    output$corr_brainspan_plot <- renderPlot(height = function()
+      corr_height(if (identical(input$corr_bs_type, "age")) 29 else 22), {
+      print(build_label_corr_plot(corr_mat(input$corr_bs_type %||% "stage", input$corr_brainspan_scale)))
+    })
 
     output$tx_tissue_table <- renderDataTable({
       d <- tx_tissue_data_filtered()
