@@ -767,10 +767,9 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
       # Facet mode: each panel is a mini lollipop plot with its own
       # x-axis AND a facet strip labelled with the GWAS label. Size the
       # per-facet width from the longest label so ggplot doesn't clip
-      # the strip text (matches the gencor compare view). Height is
-      # locked to the single-GWAS tissue plot's 900px so the two views
-      # feel visually consistent — the multi-GWAS facet reuses the same
-      # y-axis so row spacing should match.
+      # the strip text (matches the gencor compare view). Height scales
+      # with the number of rows (as in heatmap mode) plus fixed room for
+      # the top legend, facet strip and x-axis.
       if (is_facet) {
         gwas_lbls <- gwas_label_of(gwas_data(), gwas_vec_r())
         lbl_w     <- suppressWarnings(max(strwidth_pt(gwas_lbls, ps = fs),
@@ -784,7 +783,10 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
         if (!is.finite(y_lab_w)) y_lab_w <- 0
         y_lab_w <- y_lab_w + 30
         dims$width  <- y_lab_w + per_facet * length(gwas_vec_r()) + 200
-        dims$height <- 900
+        fs_ratio <- fs / 14
+        row_h    <- max(14, 18 * fs_ratio)
+        overhead <- 40 + (2 * fs + 10) + (4 * fs + 20) + 20  # legend + strip + x-axis + margin
+        dims$height <- round(max(300, overhead + row_h * max(1L, n_rows)))
       }
       dims
     })
