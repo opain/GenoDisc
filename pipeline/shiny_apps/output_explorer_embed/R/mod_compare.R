@@ -266,10 +266,20 @@ if (!exists("%||%", mode = "function", envir = baseenv(), inherits = FALSE)) {
 # TISSUE COMPARE
 ########################################
 
-tissue_compare_ui <- function(ns) {
+# kind = "tissue" (GTEx tissues) or "brainspan" (BrainSpan developmental
+# stages / ages); the brainspan view adds a stages/ages switch and a
+# developmental-order sort, otherwise the two views are identical.
+tissue_compare_ui <- function(ns, kind = "tissue") {
+  is_bs <- identical(kind, "brainspan")
+  ent <- if (is_bs) "stages" else "tissues"
   tagList(
     br(),
-    p(
+    if (is_bs) p(
+      "MAGMA gene-property enrichment across brain developmental stages using BrainSpan RNA-seq (as in FUMA): ",
+      "each label's average log2(RPKM+1) expression is tested, conditioning on the average across all labels, ",
+      "for 11 general developmental stages or 29 ages. Default plot lays out each GWAS in its own column as a ",
+      "lollipop of -log10(P), with stages in developmental order. Switch to the heatmap when comparing many GWAS."
+    ) else p(
       "Cross-GWAS view of MAGMA tissue-specific enrichment across GTEx v8 tissues. ",
       "Default plot lays out each GWAS in its own column as a lollipop of ",
       "-log10(P), with tissues shared across facets and ordered by recurrence. ",
@@ -295,9 +305,17 @@ tissue_compare_ui <- function(ns) {
             uiOutput(ns("gwas_pick_ui"))
           ),
           column(3,
+            if (is_bs) radioButtons(ns("bs_type"), "Labels:",
+                                    choices = c("11 developmental stages" = "stage",
+                                                "29 ages" = "age"),
+                                    selected = "stage"),
+            if (is_bs) selectInput(ns("entity_sort"), "Order stages by:",
+                                   choices = c("Developmental order" = "developmental",
+                                               "Recurrence" = "significance"),
+                                   selected = "developmental"),
             uiOutput(ns("tissue_pick_ui")),
             checkboxInput(ns("only_recurrent"),
-                          "Only show tissues significant in ≥ k GWAS",
+                          sprintf("Only show %s significant in ≥ k GWAS", ent),
                           value = FALSE),
             conditionalPanel(
               condition = sprintf("input['%s'] == true", ns("only_recurrent")),
@@ -346,7 +364,7 @@ tissue_compare_ui <- function(ns) {
       uiOutput(ns("tissue_compare_plot_ui"))
     ),
     gd_legend(list(
-      "Facet mode"                   = "One panel per GWAS; each row is a tissue and the horizontal bar shows -log10(P).",
+      "Facet mode"                   = sprintf("One panel per GWAS; each row is a %s and the horizontal bar shows -log10(P).", if (is_bs) "developmental stage/age" else "tissue"),
       "Filled teal dot (facet)"      = "FDR-significant (P.FDR < 0.05).",
       "Inner white dot (black outline)" = "Independent in the conditional analysis (still contributes signal after conditioning on the more significant tissues, or too collinear with them to distinguish). Shown in both facet and heatmap modes.",
       "Teal dot with inner white dot (facet)" = "FDR-significant and independent in the conditional analysis.",
@@ -358,15 +376,17 @@ tissue_compare_ui <- function(ns) {
     tags$div(style = "max-width: 1100px;",
       h4("Underlying data"),
       DT::DTOutput(ns("tissue_compare_tbl")),
-      gd_legend(list(
-        "GWAS"     = "Primary GWAS the row belongs to.",
-        "Tissue"   = "GTEx v8 tissue.",
+      gd_legend(c(
+        list("GWAS" = "Primary GWAS the row belongs to."),
+        stats::setNames(list(if (is_bs) "BrainSpan developmental stage or age." else "GTEx v8 tissue."),
+                        if (is_bs) "Stage" else "Tissue"),
+        list(
         "BETA"     = "Tissue-specific expression enrichment effect size.",
         "SE"       = "Standard error of BETA.",
         "P"        = "Enrichment p-value (smaller = stronger enrichment).",
         "P.FDR"    = "Benjamini-Hochberg FDR-adjusted p-value; < 0.05 is the usual significance threshold.",
         "Retained" = "Yes = the tissue is kept after conditional analysis, because it still shows independent enrichment (conditional P < 0.05) or is too collinear with a more significant tissue to distinguish. '—' means the tissue wasn't tested in the conditional pass (only FDR-significant tissues are)."
-      ), heading = "Column guide")
+      )), heading = "Column guide")
     )
   )
 }
@@ -374,9 +394,11 @@ tissue_compare_ui <- function(ns) {
 # Long -> tidy plotting frame with tier categorisation
 .tissue_compare_frame <- function(long, gwas_vec, only_recurrent, k_min,
                                     sig_basis = "fdr", sig_threshold = 0.05,
-                                    gwas_labels_map = NULL) {
+                                    gwas_labels_map = NULL,
+                                    method_id = "MAGMA-tissue",
+                                    entity_order = NULL) {
   # Slice to tissue rows and to the selected GWAS
-  slice <- long[method == "MAGMA-tissue" & gwas %in% gwas_vec]
+  slice <- long[method == method_id & gwas %in% gwas_vec]
   if (nrow(slice) == 0) return(NULL)
 
   # Recurrence uses the user-chosen basis + threshold; row order is by
@@ -396,7 +418,12 @@ tissue_compare_ui <- function(ns) {
 
   if (nrow(rec) == 0) return(NULL)
   slice <- slice[entity_id %in% rec$entity_id]
-  slice[, entity_id := factor(entity_id, levels = rev(rec$entity_id))]
+  # entity_order (e.g. BrainSpan developmental order, earliest first) overrides
+  # the recurrence order; first factor level renders at the bottom.
+  lv <- if (!is.null(entity_order)) {
+    c(entity_order[entity_order %in% rec$entity_id], setdiff(rec$entity_id, entity_order))
+  } else rec$entity_id
+  slice[, entity_id := factor(entity_id, levels = rev(lv))]
   slice[, gwas := .gwas_factor(gwas, gwas_vec, gwas_labels_map)]
 
   # Tier fill uses standard fixed thresholds (P<0.05, FDR<0.05) so the
@@ -426,10 +453,14 @@ tissue_compare_ui <- function(ns) {
                                           sort_choice = "significance",
                                           font_size = 14,
                                           point_size = 5,
-                                          gwas_labels_map = NULL) {
+                                          gwas_labels_map = NULL,
+                                          method_id = "MAGMA-tissue",
+                                          entity_order = NULL) {
   packed <- .tissue_compare_frame(long, gwas_vec, only_recurrent, k_min,
                                     "fdr", sig_threshold,
-                                    gwas_labels_map = gwas_labels_map)
+                                    gwas_labels_map = gwas_labels_map,
+                                    method_id = method_id,
+                                    entity_order = entity_order)
   if (is.null(packed)) return(NULL)
   slice <- data.table::copy(packed$slice)
   slice[, negLog10P := -log10(pmax(p, 1e-300))]
@@ -459,6 +490,8 @@ tissue_compare_ui <- function(ns) {
   # so re-use that; `sort_choice = "alphabetical"` overrides to trait name.
   tissue_levels <- if (identical(sort_choice, "alphabetical")) {
     sort(as.character(unique(slice$entity_id)), decreasing = TRUE)
+  } else if (!is.null(entity_order)) {
+    levels(packed$slice$entity_id)
   } else {
     # rec$entity_id is high-recurrence-first — we want that at the top of
     # the facet (so reverse for factor levels — first level renders at bottom).
@@ -514,13 +547,17 @@ tissue_compare_ui <- function(ns) {
                                     sig_threshold = 0.05,
                                     font_size = 14,
                                     point_size = 5,
-                                    gwas_labels_map = NULL) {
+                                    gwas_labels_map = NULL,
+                                    method_id = "MAGMA-tissue",
+                                    entity_order = NULL) {
   right_pad_pt <- .compare_right_pad_pt(
     if (!is.null(gwas_labels_map)) unname(gwas_labels_map[gwas_vec]) else gwas_vec,
     font_size)
   packed <- .tissue_compare_frame(long, gwas_vec, only_recurrent, k_min,
                                     sig_basis, sig_threshold,
-                                    gwas_labels_map = gwas_labels_map)
+                                    gwas_labels_map = gwas_labels_map,
+                                    method_id = method_id,
+                                    entity_order = entity_order)
   if (is.null(packed)) return(NULL)
   slice <- packed$slice
 
@@ -582,8 +619,32 @@ tissue_compare_ui <- function(ns) {
 }
 
 tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
-                                    comparison_long) {
+                                    comparison_long, kind = "tissue") {
   moduleServer(id, function(input, output, session) {
+    is_bs <- identical(kind, "brainspan")
+    ent_word <- if (is_bs) "stages" else "tissues"
+
+    # Long-table method for this view (BrainSpan: stage or age label set).
+    method_r <- reactive({
+      if (is_bs) paste0("BrainSpan-", input$bs_type %||% "stage") else "MAGMA-tissue"
+    })
+
+    # BrainSpan labels in developmental order (earliest first), from the
+    # bundle's Order column; NULL for tissues.
+    bs_dev_order_r <- reactive({
+      if (!is_bs) return(NULL)
+      type <- input$bs_type %||% "stage"
+      for (g in selected_gwas_multi()) {
+        d <- build_brainspan_data(gwas_data(), g, type)
+        if (!is.null(d)) return(as.character(d$Label[order(d$Order)]))
+      }
+      NULL
+    })
+    # Row order for the plots: developmental unless the user picks recurrence.
+    entity_order_r <- reactive({
+      if (!is_bs || !identical(input$entity_sort %||% "developmental", "developmental")) return(NULL)
+      bs_dev_order_r()
+    })
 
     # Server-side k slider so max always tracks the current selection.
     output$k_slider_ui <- renderUI({
@@ -616,13 +677,14 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
     output$tissue_pick_ui <- renderUI({
       long <- comparison_long()
       req(!is.null(long))
-      tissues <- sort(unique(as.character(
-        long[method == "MAGMA-tissue", entity_id])))
+      tissues <- unique(as.character(long[method == method_r(), entity_id]))
+      ord <- bs_dev_order_r()
+      tissues <- if (!is.null(ord)) c(ord[ord %in% tissues], setdiff(tissues, ord)) else sort(tissues)
       req(length(tissues) >= 1)
       cur <- isolate(input$tissue_pick)
       keep <- if (is.null(cur)) tissues else intersect(cur, tissues)
       if (length(keep) == 0) keep <- tissues
-      selectInput(session$ns("tissue_pick"), "Include tissues:",
+      selectInput(session$ns("tissue_pick"), sprintf("Include %s:", ent_word),
                    choices = tissues, selected = keep, multiple = TRUE)
     })
 
@@ -647,7 +709,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
       if (is.null(picked) || length(picked) == 0) return(long)
       # Only restrict the tissue-method rows; other entity types
       # (drug/gene/atc/etc.) are not consumed by this view anyway.
-      long[method != "MAGMA-tissue" | entity_id %in% picked]
+      long[method != method_r() | entity_id %in% picked]
     })
 
     plot_obj <- reactive({
@@ -662,7 +724,9 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
           sig_threshold  = if (is.null(input$sig_threshold)) 0.05 else as.numeric(input$sig_threshold),
           font_size      = if (is.null(input$plot_font_size)) 14 else as.numeric(input$plot_font_size),
           point_size     = if (is.null(input$plot_point_size)) 5 else as.numeric(input$plot_point_size),
-          gwas_labels_map = gwas_labels(gwas_data())
+          gwas_labels_map = gwas_labels(gwas_data()),
+          method_id      = method_r(),
+          entity_order   = entity_order_r()
         )
       } else {
         .tissue_compare_ggplot(
@@ -674,7 +738,9 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
           sig_threshold  = if (is.null(input$sig_threshold)) 0.05 else as.numeric(input$sig_threshold),
           font_size      = if (is.null(input$plot_font_size)) 14 else as.numeric(input$plot_font_size),
           point_size     = if (is.null(input$plot_point_size)) 5 else as.numeric(input$plot_point_size),
-          gwas_labels_map = gwas_labels(gwas_data())
+          gwas_labels_map = gwas_labels(gwas_data()),
+          method_id      = method_r(),
+          entity_order   = entity_order_r()
         )
       }
     })
@@ -727,7 +793,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
     .dl_units_watch(input, session)
 
     output$tissue_compare_plot_ui <- renderUI({
-      if (is.null(plot_obj())) return(.compare_empty_state("tissues"))
+      if (is.null(plot_obj())) return(.compare_empty_state(ent_word))
       dims <- plot_dims()
       plotOutput(session$ns("tissue_compare_plot"),
                   height = dims$height, width = dims$width)
@@ -736,7 +802,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
     output$tissue_compare_plot <- renderPlot({
       p <- plot_obj()
       if (is.null(p)) {
-        plot.new(); title("No tissues meet the current filter")
+        plot.new(); title(sprintf("No %s meet the current filter", ent_word))
         return(invisible())
       }
       print(p)
@@ -745,7 +811,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
     tissue_tbl_slice <- reactive({
       long <- tissue_long_filt()
       req(!is.null(long))
-      long[method == "MAGMA-tissue" & gwas %in% gwas_vec_r()]
+      long[method == method_r() & gwas %in% gwas_vec_r()]
     })
 
     output$tissue_compare_tbl <- DT::renderDT({
@@ -762,6 +828,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
                           ifelse(slice$evidence, "Yes", "No")),
         check.names = FALSE, stringsAsFactors = FALSE
       )
+      if (is_bs) names(out)[names(out) == "Tissue"] <- "Stage"
       DT::datatable(out, rownames = FALSE,
                     filter = "top", selection = "none",
                     options = list(pageLength = 20, server = TRUE,
@@ -769,6 +836,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
     }, server = TRUE)
 
     observeEvent(input$tissue_compare_tbl_rows_selected, {
+      if (is_bs) return()
       sel <- input$tissue_compare_tbl_rows_selected
       if (length(sel) != 1) return()
       slice <- tissue_tbl_slice()
@@ -779,7 +847,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
     }, ignoreInit = TRUE)
 
     output$download_plot <- downloadHandler(
-      filename = function() sprintf("tissue_compare_%s.%s",
+      filename = function() sprintf("%s_compare_%s.%s", kind,
                                      format(Sys.time(), "%Y%m%d_%H%M%S"),
                                      input$dl_format),
       content = function(file) {
@@ -799,11 +867,11 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
     )
 
     output$download_csv <- downloadHandler(
-      filename = function() sprintf("tissue_compare_matrix_%s.csv",
+      filename = function() sprintf("%s_compare_matrix_%s.csv", kind,
                                      format(Sys.time(), "%Y%m%d_%H%M%S")),
       content = function(file) {
         gwas_vec <- gwas_vec_r()
-        long <- tissue_long_filt()[method == "MAGMA-tissue" & gwas %in% gwas_vec]
+        long <- tissue_long_filt()[method == method_r() & gwas %in% gwas_vec]
         wide <- pivot_matrix(long, "fdr", gwas_vec)
         colnames(wide) <- gwas_label_of(gwas_data(), colnames(wide))
         ret  <- pivot_matrix(long, "evidence", gwas_vec)
@@ -826,6 +894,7 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
         writeLines("# Cells: P.FDR (R = retained after conditional). NT = not tested.", con)
         out <- data.frame(Tissue = rownames(display), display,
                           check.names = FALSE, stringsAsFactors = FALSE)
+        if (is_bs) names(out)[1] <- "Stage"
         utils::write.csv(out, con, row.names = FALSE, quote = FALSE)
       }
     )

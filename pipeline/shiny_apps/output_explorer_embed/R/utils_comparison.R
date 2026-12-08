@@ -95,6 +95,29 @@
   )
 }
 
+# BrainSpan developmental-stage enrichment (type 'stage' | 'age'); same shape as
+# tissue rows, method "BrainSpan-<type>", entity_type "brainspan".
+.gd_long_brainspan <- function(gd, gwas, type) {
+  bs <- safe_access(safe_access(gd_read(gd, gwas, "tissue"), "brainspan"), type)
+  if (is.null(bs) || is.null(bs$res) || nrow(bs$res) == 0) return(NULL)
+  d <- as.data.frame(bs$res)
+  keep <- if (is.null(bs$keep)) character(0) else bs$keep
+  .gd_long_row(
+    gwas         = gwas,
+    entity_type  = "brainspan",
+    entity_id    = d$Label,
+    method       = paste0("BrainSpan-", type),
+    entity_label = d$Label,
+    panel        = NA_character_,
+    statistic    = suppressWarnings(as.numeric(d$BETA)),
+    se           = suppressWarnings(as.numeric(d$SE)),
+    p            = suppressWarnings(as.numeric(d$P)),
+    fdr          = suppressWarnings(as.numeric(d$P.FDR)),
+    evidence     = d$Label %in% keep,
+    n_units      = suppressWarnings(as.integer(d[["N Gene"]]))
+  )
+}
+
 # Map one ATC-enrichment block (VIF / GLS / legacy-Wilcoxon; MAGMA or TWAS-GSEA) to long rows,
 # tagged with atc_test (method) and level so the compare view can toggle both. Model-based (VIF/GLS)
 # blocks carry a Level column (L2/L3/L4) — carried through as `level`; legacy Wilcoxon has no Level
@@ -421,6 +444,10 @@ build_comparison_long <- function(gd, gwas_vec,
   parts <- list()
   for (g in gwas_vec) {
     if ("tissue" %in% entity_types) parts[[length(parts) + 1L]] <- .gd_long_tissue(gd, g)
+    if ("brainspan" %in% entity_types) {
+      parts[[length(parts) + 1L]] <- .gd_long_brainspan(gd, g, "stage")
+      parts[[length(parts) + 1L]] <- .gd_long_brainspan(gd, g, "age")
+    }
     if ("atc"    %in% entity_types) {
       parts[[length(parts) + 1L]] <- .gd_long_atc_magma(gd, g)
       parts[[length(parts) + 1L]] <- .gd_long_atc_gsea(gd, g)

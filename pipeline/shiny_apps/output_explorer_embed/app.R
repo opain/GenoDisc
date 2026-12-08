@@ -759,7 +759,7 @@ server <- function(input, output, session) {
     req(length(shared$selected_gwas_multi()) >= 1)
     build_comparison_long(shared$gwas_data(),
                            shared$selected_gwas_multi(),
-                           entity_types = c("tissue", "atc", "gene",
+                           entity_types = c("tissue", "brainspan", "atc", "gene",
                                              "locus", "drug", "cmap"))
   })
 

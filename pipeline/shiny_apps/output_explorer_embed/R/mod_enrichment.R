@@ -594,7 +594,6 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
     .render_enrichment_picker("atc_single_gwas_ui",  "atc_single_gwas")
     .render_enrichment_picker("cmap_single_gwas_ui", "cmap_single_gwas")
     .render_enrichment_picker("pathway_single_gwas_ui", "pathway_single_gwas")
-    .render_enrichment_picker("bs_single_gwas_ui", "bs_single_gwas")
 
     # Hide the "Multi-GWAS" sub-tab under each Drug / ATC / CMap
     # panel when the bundle has only one GWAS — the cross-trait
@@ -636,8 +635,7 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
     # other widgets via updateSelectInput. `ignoreInit = TRUE`
     # keeps the initial default from bouncing around.
     .enrichment_picker_ids <- c("drug_single_gwas", "atc_single_gwas",
-                                "cmap_single_gwas", "pathway_single_gwas",
-                                "bs_single_gwas")
+                                "cmap_single_gwas", "pathway_single_gwas")
     for (id in .enrichment_picker_ids) {
       local({
         this_id <- id
@@ -665,6 +663,9 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
       tissue_compare_server("tissue_compare",
                              gwas_data, selected_gwas_multi,
                              comparison_long)
+      tissue_compare_server("brainspan_compare",
+                             gwas_data, selected_gwas_multi,
+                             comparison_long, kind = "brainspan")
       # Drive the multi-GWAS ATC compare view from the same central control bar as the
       # single-GWAS view: pass the ATC method + level inputs through as reactives so there is
       # one shared set of controls (atc_default_src() is the vif->gls->legacy fallback).
@@ -1276,16 +1277,21 @@ enrichmentServer <- function(id, gwas_data, selected_gwas, config_flags,
       }
 
       # Build Developmental stage tab (MAGMA BrainSpan gene-property enrichment).
-      # Single-GWAS view; with >=2 GWAS a GWAS picker selects which one is shown.
+      # Mirrors the Tissue tab: with >=2 GWAS selected the body is the shared
+      # cross-GWAS view (facets / heatmap); otherwise the single-GWAS view.
       brainspan_tab <- NULL
-      if (isTRUE(cf$brainspan_magma)) {
+      if (isTRUE(cf$brainspan_magma) && in_compare) {
+        brainspan_tab <- tabPanel(
+          title = "Developmental stage", br(),
+          tissue_compare_ui(NS(ns("brainspan_compare")), kind = "brainspan")
+        )
+      } else if (isTRUE(cf$brainspan_magma)) {
         bs_any <- !is.null(build_brainspan_data(gwas_data(), parent_selected_gwas(), "stage")) ||
                   !is.null(build_brainspan_data(gwas_data(), parent_selected_gwas(), "age"))
-        if (bs_any || in_compare) {
+        if (bs_any) {
           brainspan_tab <- tabPanel(
             title = "Developmental stage", br(),
             p("MAGMA gene-property enrichment across brain developmental stages using BrainSpan RNA-seq (as in FUMA): each label's average log2(RPKM+1) expression is tested, conditioning on the average across all labels. Results are shown for 11 general developmental stages or 29 ages. Filled teal dots are FDR-significant; a small inner white dot means the stage/age is ", tags$em("independent"), " in the conditional analysis (same criteria as the Tissue tab; see the ", tags$a(href = "https://opain.github.io/GenoDisc/pipeline_technical.html#magma-tissue-enrichment", target = "_blank", "technical docs"), ")."),
-            uiOutput(ns("bs_single_gwas_ui")),
             hr(),
             tags$details(class = "gd-details", open = NA,
               tags$summary("Filter data"),
