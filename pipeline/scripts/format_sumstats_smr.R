@@ -5,7 +5,9 @@ option_list = list(
   make_option("--gwas", action="store", default=NA, type='character',
               help="GWAS ID [required]"),  
   make_option("--config_file", action="store", default=NA, type='character',
-              help="Path to config file [required]")
+              help="Path to config file [required]"),
+  make_option("--suffix", action="store", default='', type='character',
+              help="Reads <gwas>.cleaned<suffix>.gz and writes <gwas>.cleaned<suffix>.cojo, e.g. '.finemap' for the COJO input [optional]")
 
 )
 
@@ -25,7 +27,7 @@ config<-readLines(opt$config_file)
 # Identify outdir
 outdir<-gsub('outdir: ','', config[grepl('outdir: ',config)])
 
-ss<-fread(paste0(outdir,'/results/',opt$gwas,'/gwas_sumstat/',opt$gwas,'.cleaned.gz'))
+ss<-fread(paste0(outdir,'/results/',opt$gwas,'/gwas_sumstat/',opt$gwas,'.cleaned',opt$suffix,'.gz'))
 
 if(all(names(ss) != 'BETA')){
   ss$BETA<-log(ss$OR)
@@ -38,5 +40,5 @@ if(any(names(ss) != 'FREQ')){
 ss<-ss[,c('SNP','A1','A2','FREQ','BETA','SE','P','N'),with=F]
 names(ss)<-c('SNP','A1','A2','freq','b','se','p','N')
 
-fwrite(ss, paste0(outdir,'/results/',opt$gwas,'/gwas_sumstat/',opt$gwas,'.cleaned.cojo'), sep=' ', na='NA', quote=F)
+fwrite(ss, paste0(outdir,'/results/',opt$gwas,'/gwas_sumstat/',opt$gwas,'.cleaned',opt$suffix,'.cojo'), sep=' ', na='NA', quote=F)
 

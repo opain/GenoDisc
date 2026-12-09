@@ -13,7 +13,7 @@ rule finemap:
     mem_mb=get_mem_mb_fine,
     runtime=get_runtime_fine
   input:
-    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.gz",
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.finemap.gz",
     "{outdir}/results/{gwas}/clump/{gwas}.GW.clump.clean.csv"
   output:
     "{outdir}/results/{gwas}/checks/{gwas}.chr{chr}.finemap.done"

@@ -42,6 +42,13 @@ process_cleaner_log<-function(config, gwas){
   dat$val$max_chi2<-scalar_or_na(as.numeric(gsub('Max chi-square = ','',dat$log[grepl('Max chi-square = ', dat$log)])))
   dat$val$n_sig_snp<-scalar_or_na(as.numeric(gsub(' variants with P < 5e-8.','',dat$log[grepl(' variants with P < 5e-8.', dat$log, fixed = TRUE)], fixed = TRUE)))
 
+  # Strand-ambiguous (A/T, C/G) variant handling (written by sumstat_prep_i; absent
+  # for runs before it existed -> NULL). A named list: call (forward / reverse /
+  # inconsistent / not_assessed), frac, freq_resolution, n_ambig_cleaned,
+  # n_ambig_in_finemap, ambig_finemap, ...
+  sc_path<-paste0(outdir,'/results/',gwas,'/gwas_sumstat/',gwas,'.cleaned.strand_check.json')
+  dat$val$strand_check<-if(file.exists(sc_path)) jsonlite::fromJSON(sc_path) else NULL
+
   return(dat)
 }
 

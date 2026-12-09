@@ -237,7 +237,7 @@ chromosomes = config.get("chromosomes", list(range(1, 23)))
 # The sumstat_prep_i outputs added in rules/sumstat_qc.smk require this cleaner; do not apply
 # that rule change until this SHA is bumped (and the commit pushed), or dev runs will fail on
 # missing outputs.
-GENOUTILS_SHA = "a93660a9713ead0e2b062d97356647a0c4b8bc31"  # was 95224be385ef19190361e43420056a0c14569195
+GENOUTILS_SHA = "06e1b10ff860e42d6b661e5108512d2809d80a13"  # strand-ambiguous resolution (--ambig_strand_resolve); was a93660a9713ead0e2b062d97356647a0c4b8bc31
 LME4QTL_SHA = "0c173ea8d8386b205f62ad642698519a861650b4"
 
 ########
@@ -384,6 +384,10 @@ rule download_liftover_track:
 
 # Download the prebuilt dense 1KG+HGDP reference (6 super-populations: EUR/EAS/AFR/AMR/CSA/MID).
 # No conda directive on purpose: this runs in the orchestrator (genodisc) env where gdown is installed.
+# Dense 1KG+HGDP reference INCLUDING strand-ambiguous (A/T, C/G) SNPs (GenoPred
+# docs/pipeline_1kg_hgdp_prep.Rmd, "All common SNPs"); same layout as the earlier
+# non-ambiguous genopred_dense_1kg_hgdp.tar.gz (gdown 15GCDTwRaGcYoGlZRN26kQ5blBKwnlvsr),
+# which resource epochs "dense"/"legacy" were built from. This one defines epoch "dense_ambig".
 rule download_1kg_hgdp:
   output:
     touch(f"{resdir}/data/1kg_hgdp/download_1kg_hgdp.done")
@@ -394,10 +398,16 @@ rule download_1kg_hgdp:
   log:
     f"{resdir}/logs/download_1kg_hgdp.log"
   shell:
-    "(mkdir -p {params.resdir}/data/1kg_hgdp; "
-    "gdown --id 15GCDTwRaGcYoGlZRN26kQ5blBKwnlvsr -O {params.resdir}/data/1kg_hgdp/genopred_dense_1kg_hgdp.tar.gz; "
-    "tar -xzf {params.resdir}/data/1kg_hgdp/genopred_dense_1kg_hgdp.tar.gz -C {params.resdir}/data/1kg_hgdp/; "
-    "rm {params.resdir}/data/1kg_hgdp/genopred_dense_1kg_hgdp.tar.gz) > {log} 2>&1"
+    # Uses the staged tarball (data/<tarball>, shared across epochs) when present,
+    # otherwise downloads it.
+    "(set -e; mkdir -p {params.resdir}/data/1kg_hgdp; "
+    "if [ -s {params.resdir}/data/genopred_dense_incl_ambig_1kg_hgdp.tar.gz ]; then "
+    "tar -xzf {params.resdir}/data/genopred_dense_incl_ambig_1kg_hgdp.tar.gz -C {params.resdir}/data/1kg_hgdp/; "
+    "else "
+    "gdown --id 1Jal9ns-rO-j21kBVMwVz8KaSS0kRIt6E -O {params.resdir}/data/1kg_hgdp/genopred_dense_incl_ambig_1kg_hgdp.tar.gz; "
+    "tar -xzf {params.resdir}/data/1kg_hgdp/genopred_dense_incl_ambig_1kg_hgdp.tar.gz -C {params.resdir}/data/1kg_hgdp/; "
+    "rm {params.resdir}/data/1kg_hgdp/genopred_dense_incl_ambig_1kg_hgdp.tar.gz; "
+    "fi) > {log} 2>&1"
 
 rule prep_1kg:
   input:

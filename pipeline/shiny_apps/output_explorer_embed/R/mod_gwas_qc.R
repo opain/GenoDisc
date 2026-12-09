@@ -312,6 +312,14 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
       "N genome-wide significant variants" = paste0(
         "Number of variants reaching genome-wide significance (p < 5e-8) after QC. ",
         "Zero is common for underpowered GWAS."),
+      "Strand check" = paste0(
+        "Strand of the GWAS relative to the reference, from the fraction of non-ambiguous ",
+        "variants that needed a strand flip (up to 1%: reference strand; at least 99%: ",
+        "opposite strand). Strand-ambiguous (A/T, C/G) variants are always used for plots, ",
+        "clumping, MAGMA and PoPS, and never for SMR, TWAS/PWAS or LDSC; this shows how many ",
+        "were also used in COJO and fine-mapping, which needs their strand. If the strand is ",
+        "inconsistent, they are oriented one by one from reported allele frequency (MAF up to ",
+        "0.4); this cannot repair a meta-analysis that combined cohorts on different strands."),
       "LDSC intercept (SE)" = paste0(
         "LD-score regression intercept. About 1.0 indicates little confounding or ",
         "sample overlap; values above 1 suggest residual confounding or population ",
@@ -343,7 +351,8 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
       "Lambda GC"                          = "lambda_gc",
       "Max. chi^2"                         = "max_chi2",
       "N genome-wide significant variants" = "n_sig_snp",
-      "LDSC intercept (SE)"                = "int_paren"
+      "LDSC intercept (SE)"                = "int_paren",
+      "Strand check"                       = "strand"
     )
 
     .fmt_qc_cell <- function(x, kind) {
@@ -384,6 +393,10 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
       row_labels <- .qc_row_labels
       if (!isTRUE(cf$ldsc)) {
         row_labels <- row_labels[row_labels != "int_paren"]
+      }
+      # Strand-check row only for bundles that record it.
+      if (all(is.na(long$strand))) {
+        row_labels <- row_labels[row_labels != "strand"]
       }
 
       cols <- lapply(seq_len(nrow(long)), function(i) {

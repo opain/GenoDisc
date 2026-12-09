@@ -57,8 +57,16 @@ rule sumstat_prep_i:
     lambda w: gwas_list_df.loc[gwas_list_df['name'] == "{}".format(w.gwas), 'path'].iloc[0],
     f"{resdir}/data/ldsc/w_hm3.snplist"
   output:
+    # Strand-ambiguous (A/T, C/G) variants are split by use (scripts/split_ambig.R):
+    # .cleaned.gz and the munged copies are non-ambiguous only (strand-safe default for
+    # any analysis aligning signed effects to external data: SMR, FUSION, LDSC, SumHer,
+    # SBayesRC); .incl_ambig.gz keeps them for strand-insensitive analyses (plots, clumping,
+    # MAGMA, PoPS); .finemap.gz adds those whose strand was established, for COJO/SuSiE.
     f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.gz",
     f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.munged.sumstats.gz",
+    f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.incl_ambig.gz",
+    f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.finemap.gz",
+    f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.strand_check.json",
     # HapMap3 merge-alleles copy for LDSC (h2/rg); the full .munged file above is
     # kept for FUSION TWAS, whose weight panels can be denser than HapMap3.
     f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.munged.mergealleles.sumstats.gz",
@@ -99,7 +107,9 @@ rule sumstat_prep_i:
     # sumstat_cleaner.R's own, so configs without these keys are unchanged.
     info=config.get('info', 0.9),
     maf=config.get('maf', 0.01),
-    maf_diff=config.get('maf_diff', 0.2)
+    maf_diff=config.get('maf_diff', 0.2),
+    # Use strand-established ambiguous variants in COJO/fine-mapping (see config.yaml).
+    ambig_finemap=config.get('ambig_finemap', 'T')
   log:
     f"{outdir}/logs/sumstat_prep_i-{{gwas}}.log"
   shell:
@@ -117,8 +127,12 @@ rule sumstat_prep_i:
       --info {params.info} \
       --maf {params.maf} \
       --maf_diff {params.maf_diff} \
+      --ambig_strand_resolve T \
       {params.test_arg} \
-      --output {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned) > {log} 2>&1
+      --output {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned && \
+    Rscript --vanilla {workflow.basedir}/scripts/split_ambig.R \
+      --prefix {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned \
+      --ambig_finemap {params.ambig_finemap}) > {log} 2>&1
     """
 
 rule sumstat_prep:
@@ -138,7 +152,7 @@ rule lost_signals:
   input:
     removed=f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.removed.gz",
     retained=f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.retained.gz",
-    cleaned=f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.gz",
+    cleaned=f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.incl_ambig.gz",
     script=f"{workflow.basedir}/scripts/summarise_lost_signals.R",
     functions=f"{workflow.basedir}/scripts/functions/lost_signals_functions.R"
   output:
@@ -407,7 +421,7 @@ rule process_ldsc_gencor_within:
 
 rule clump:
   input:
-    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.gz"
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.incl_ambig.gz"
   output:
     touch("{outdir}/results/{gwas}/checks/{gwas}_chr{chr}.clumped.done")
   benchmark:
@@ -424,7 +438,7 @@ rule clump:
       --bfile {params.resdir}/data/1kg_hgdp/1KG.Phase3.{params.population}.MAF_001.chr{wildcards.chr} \
       --chr {wildcards.chr} \
       --maf 0.01 \
-      --clump {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.gz \
+      --clump {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.incl_ambig.gz \
       --clump-p1 1e-5 \
       --clump-r2 0.1 \
       --clump-kb 500 \
@@ -470,7 +484,7 @@ rule process_clump:
 rule cojo:
   input:
     rules.download_gcta.output,
-    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.cojo"
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.finemap.cojo"
   output:
     touch("{outdir}/results/{gwas}/checks/{gwas}_cojo_chr{chr}.done")
   benchmark:
@@ -502,7 +516,7 @@ rule cojo:
         --bfile {params.resdir}/data/1kg_hgdp/1KG.Phase3.{params.population}.MAF_001.chr{wildcards.chr} \
         --chr {wildcards.chr} \
         --maf 0.01 \
-        --cojo-file {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.cojo \
+        --cojo-file {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.finemap.cojo \
         --cojo-slct \
         --cojo-p 5e-8 \
         --out {outdir}/results/{wildcards.gwas}/cojo/{wildcards.gwas}_chr{wildcards.chr} > {log} 2>&1; then
@@ -554,7 +568,7 @@ rule process_cojo:
 rule manc_cojo:
   input:
     rules.download_manc_cojo.output,
-    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.cojo"
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.finemap.cojo"
   output:
     touch("{outdir}/results/{gwas}/checks/{gwas}_manc_cojo_chr{chr}.done")
   benchmark:
@@ -591,7 +605,7 @@ rule manc_cojo:
         --bfile "$ref" \
         --chr {wildcards.chr} \
         --maf 0.01 \
-        --cojo-file {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.cojo \
+        --cojo-file {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.finemap.cojo \
         --cojo-slct \
         --cojo-p 5e-8 \
         --thread-num {threads} \
@@ -654,7 +668,7 @@ rule qq_plot:
       int(2000 + (8 * os.path.getsize(input[0]) / 1024**2))
     )
   input:
-    f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.gz"
+    f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.incl_ambig.gz"
   output:
     f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.qq_plot.png"
   benchmark:
@@ -675,7 +689,7 @@ rule qq_plot:
 ###
 
 def _manhattan_inputs(wildcards):
-    inputs = {"sumstats": f"{outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.gz"}
+    inputs = {"sumstats": f"{outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.incl_ambig.gz"}
     if config.get("clump", "F") == "T":
         inputs["clump_csv"] = f"{outdir}/results/{wildcards.gwas}/clump/{wildcards.gwas}.GW.clump.clean.csv"
     return inputs
@@ -730,7 +744,7 @@ rule locus_plots:
   resources:
     mem_mb=get_mem_mb_locus
   input:
-    sumstats=f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.gz",
+    sumstats=f"{outdir}/results/{{gwas}}/gwas_sumstat/{{gwas}}.cleaned.incl_ambig.gz",
     clump_csv=f"{outdir}/results/{{gwas}}/clump/{{gwas}}.GW.clump.clean.csv",
     recomb_maps=expand(f"{resdir}/data/recomb_maps/chr{{chr}}.interpolated_genetic_map.gz",
                         chr=chromosomes)

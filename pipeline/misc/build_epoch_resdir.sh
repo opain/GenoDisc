@@ -17,6 +17,10 @@
 # Epochs map from pipeline version at the v1.3.6 boundary:
 #     legacy  = versions < v1.3.6  (old 1kg reference, data/1kg)
 #     dense   = versions >= v1.3.6 (dense 1kg+HGDP reference, data/1kg_hgdp)
+#     dense_ambig = versions >= v1.10.0 (dense 1kg+HGDP reference INCLUDING strand-
+#               ambiguous SNPs, data/1kg_hgdp). Every reference-derived resource is
+#               BUILT FRESH into the view (nothing relocated from --src, which holds
+#               the older dense build); shared resources link to --src/common as usual.
 #
 # SAFETY. Jobs only ever READ resources, so a v-<epoch> symlink farm is safe:
 # Snakemake follows symlinks to the target's mtime, and the rosmap-smr rule now
@@ -28,9 +32,9 @@
 # classification audit and changes nothing.
 #
 # USAGE
-#   build_epoch_resdir.sh --epoch dense|legacy [options]
+#   build_epoch_resdir.sh --epoch dense|legacy|dense_ambig [options]
 #
-#   --epoch   dense|legacy                 (required)
+#   --epoch   dense|legacy|dense_ambig     (required)
 #   --gd      <GenoDisc base dir>          (default: /scratch/prj/neurohackpain/GenoDisc)
 #   --src     <existing resdir to migrate> (default: <gd>/pipeline_resources)
 #   --root    <new resources root>         (default: <gd>/resources)
@@ -91,7 +95,7 @@ VIEW="$ROOT/v-$EPOCH"
 #           slow on cephfs; pipeline_resources stays as the shared backing store.
 if [[ "$SHARED_STORE" == "src" ]]; then COMMON="$SRC"; else COMMON="$ROOT/common"; fi
 
-case "$EPOCH" in dense|legacy) ;; *) echo "ERROR: --epoch must be 'dense' or 'legacy'" >&2; exit 2;; esac
+case "$EPOCH" in dense|legacy|dense_ambig) ;; *) echo "ERROR: --epoch must be 'dense', 'legacy' or 'dense_ambig'" >&2; exit 2;; esac
 case "$MODE" in dry-run|link|move|copy) ;; *) echo "ERROR: --mode must be dry-run|link|move|copy" >&2; exit 2;; esac
 case "$SHARED_STORE" in copy|src) ;; *) echo "ERROR: --shared-store must be copy|src" >&2; exit 2;; esac
 [[ -d "$SRC" ]] || { echo "ERROR: --src not a directory: $SRC" >&2; exit 2; }
@@ -138,6 +142,11 @@ REF_DATA_FLAGS=(
 REBUILD_REF=(
   rosmap_smr
 )
+# dense_ambig is a new reference build: rebuild every reference-derived resource
+# (and the psychencode child below) rather than relocating the older dense copies.
+if [[ "$EPOCH" == "dense_ambig" ]]; then
+  REBUILD_REF=( 1kg_hgdp magma_ref magma predicted_expression rosmap_smr ref )
+fi
 
 # Shared data/ subdirectories (symlink to common/).
 SHARED_DATA=(
@@ -335,11 +344,17 @@ for s in "${SOFT_ENTRIES[@]}"; do symlink_rel "$COMMON/software/$s" "$VIEW/softw
 # (and vice-versa). Other reference-derived dirs (magma, magma_ref,
 # predicted_expression) share a path across epochs: dense copies the current ones;
 # legacy lists them in REBUILD_REF to rebuild from the old reference.
-case "$EPOCH" in dense) _other_panel="1kg" ;; legacy) _other_panel="1kg_hgdp" ;; esac
+case "$EPOCH" in dense|dense_ambig) _other_panel="1kg" ;; legacy) _other_panel="1kg_hgdp" ;; esac
 for n in "${!PLAN_DATA[@]}"; do
   [[ "$n" == "$_other_panel" ]] && continue   # skip the other epoch's reference panel
   case "${PLAN_DATA[$n]}" in
     REF|REF_FLAG)
+      # dense_ambig: reference-derived flag files (e.g. format_psychencode.done) are
+      # NOT carried over - they would mark the older build as up to date.
+      if [[ "$EPOCH" == "dense_ambig" && "${PLAN_DATA[$n]}" == REF_FLAG ]]; then
+        say "  [rebuild] data/$n -> not carried over (rebuilt by Step 4)"
+        continue
+      fi
       if is_in "$n" "${REBUILD_REF[@]}"; then
         say "  [rebuild] data/$n -> empty real dir (built by Step 4, not relocated)"
         run mkdir -p "$VIEW/data/$n"
@@ -360,7 +375,12 @@ for n in "${!SHARED_WITH_REAL_CHILDREN[@]}"; do
     [[ -e "$child" || -L "$child" ]] || continue
     cn="$(basename "$child")"
     if is_in "$cn" "${real_children[@]}"; then
-      relocate "$child" "$VIEW/data/$n/$cn"                         # reference-derived
+      if [[ "$EPOCH" == "dense_ambig" ]]; then
+        say "  [rebuild] data/$n/$cn -> empty real dir (built by Step 4, not relocated)"
+        run mkdir -p "$VIEW/data/$n/$cn"
+      else
+        relocate "$child" "$VIEW/data/$n/$cn"                       # reference-derived
+      fi
     else
       symlink_rel "$COMMON/data/$n/$cn" "$VIEW/data/$n/$cn"         # shareable
     fi
@@ -369,7 +389,9 @@ done
 
 # 3d. Per-epoch real top-level dirs/files (Snakemake writes logs/benchmarks here).
 for t in "${REAL_TOPLEVEL[@]}"; do
-  if [[ -d "$SRC/$t" ]]; then relocate "$SRC/$t" "$VIEW/$t"
+  if [[ "$EPOCH" == "dense_ambig" ]]; then
+    [[ "$t" == *.txt ]] || run mkdir -p "$VIEW/$t"                 # fresh logs/benchmarks
+  elif [[ -d "$SRC/$t" ]]; then relocate "$SRC/$t" "$VIEW/$t"
   elif [[ -f "$SRC/$t" ]]; then relocate "$SRC/$t" "$VIEW/$t"
   else run mkdir -p "$VIEW/$t"; fi
 done

@@ -175,6 +175,7 @@ params <- list(
   list(Parameter = '`info`', Description = 'Minimum imputation INFO score (variants below are removed; applied only if an INFO column is present)', Example = '`0.9`'),
   list(Parameter = '`maf`', Description = 'Minimum minor allele frequency (variants below are removed; applied only if a frequency column is present)', Example = '`0.01`'),
   list(Parameter = '`maf_diff`', Description = 'Maximum allowed absolute difference between the reported and reference-panel allele frequency', Example = '`0.2`'),
+  list(Parameter = '`ambig_finemap`', Description = 'Use strand-ambiguous (A/T, C/G) variants in COJO and SuSiE fine-mapping where their strand can be established (they are always used for plots, clumping, MAGMA and PoPS, and never for SMR, TWAS/PWAS, LDSC, SumHer or SBayesRC)', Example = '`T`'),
   list(Parameter = '`removed_p_thresh`', Description = 'Only QC-removed variants with `P` below this threshold are recorded in the `.cleaned.removed.gz` sidecar (keeps the file small)', Example = '`1.0e-5`')
 )
 

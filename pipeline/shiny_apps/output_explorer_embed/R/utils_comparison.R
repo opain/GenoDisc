@@ -1304,7 +1304,8 @@ build_qc_summary_long <- function(gd, gwas_vec, gwas_list = NULL) {
       n_snp_final = integer(0),
       lambda_gc = numeric(0), max_chi2 = numeric(0),
       n_sig_snp = integer(0),
-      int_est = numeric(0), int_se = numeric(0)
+      int_est = numeric(0), int_se = numeric(0),
+      strand = character(0)
     ))
   }
   rows <- lapply(gwas_vec, function(g) {
@@ -1335,10 +1336,28 @@ build_qc_summary_long <- function(gd, gwas_vec, gwas_list = NULL) {
       max_chi2    = gd_qc_stat(q, "max_chi2"),
       n_sig_snp   = suppressWarnings(as.integer(gd_qc_stat(q, "n_sig_snp"))),
       int_est     = if (!is.null(lv$int_est)) as.numeric(lv$int_est) else NA_real_,
-      int_se      = if (!is.null(lv$int_se))  as.numeric(lv$int_se)  else NA_real_
+      int_se      = if (!is.null(lv$int_se))  as.numeric(lv$int_se)  else NA_real_,
+      strand      = format_strand_check(cv$strand_check)
     )
   })
   data.table::rbindlist(rows, use.names = TRUE, fill = TRUE)
+}
+
+#' One-line summary of strand-ambiguous (A/T, C/G) variant handling for the QC
+#' table, from gwas_qc$cleaner_dat$val$strand_check (NULL for bundles made before
+#' it existed -> NA, and the row is dropped).
+format_strand_check <- function(sc) {
+  if (is.null(sc) || is.null(sc$call) || is.null(sc$n_ambig_cleaned)) return(NA_character_)
+  fmt_n <- function(x) formatC(as.integer(x), format = "d", big.mark = ",")
+  frac <- if (!is.null(sc$frac) && !is.na(sc$frac)) sprintf(" (%.2f%% flipped)", 100 * as.numeric(sc$frac)) else ""
+  call <- switch(as.character(sc$call),
+    forward = "Reference strand", reverse = "Opposite strand",
+    inconsistent = if (identical(sc$freq_resolution, "used")) "Inconsistent - resolved by allele frequency"
+                   else "Inconsistent - not resolvable",
+    "Not assessed")
+  n_fm <- if (is.null(sc$n_ambig_in_finemap)) 0 else sc$n_ambig_in_finemap
+  paste0(call, frac, "; ", fmt_n(sc$n_ambig_cleaned), " A/T, C/G variants, ",
+         fmt_n(n_fm), " used in COJO/fine-mapping")
 }
 
 #' Per-GWAS LDSC SNP-heritability + LDSC intercept for the SNP-h² tab

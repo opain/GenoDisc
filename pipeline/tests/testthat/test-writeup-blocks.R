@@ -15,6 +15,28 @@ test_that("preprocessing paragraph reports QC thresholds and variant counts", {
   expect_true("preprocessing" %in% ctx$ran_blocks)
 })
 
+test_that("preprocessing paragraph describes strand-ambiguous variant handling when recorded", {
+  g <- fx_gwas_full()
+  # no strand_check (runs before the ambiguous-variant split) -> no extra clause
+  expect_false(grepl("A/T, C/G", methods_preprocessing(new_ctx(), g, NULL)))
+  g$gwas_qc$cleaner_dat$val$strand_check <- list(call = "forward", frac = 0.0002,
+    n_ambig_cleaned = 1200000, n_ambig_in_finemap = 1200000, ambig_finemap = TRUE)
+  p <- methods_preprocessing(new_ctx(), g, NULL)
+  expect_true(grepl("1,200,000 strand-ambiguous (A/T, C/G)", p, fixed = TRUE))
+  expect_true(grepl("consistently on the reference strand", p))
+  expect_true(grepl("included in COJO and SuSiE fine-mapping", p))
+  g$gwas_qc$cleaner_dat$val$strand_check <- list(call = "inconsistent", frac = 0.5,
+    n_ambig_cleaned = 10, n_ambig_in_finemap = 0, ambig_finemap = TRUE, freq_resolution = "no_freq")
+  p <- methods_preprocessing(new_ctx(), g, NULL)
+  expect_true(grepl("strand was inconsistent", p))
+  expect_true(grepl("no directional allele frequency", p))
+  expect_true(grepl("not used in COJO or SuSiE fine-mapping", p))
+  # none passed QC (reference without A/T, C/G SNPs) -> no clause
+  g$gwas_qc$cleaner_dat$val$strand_check <- list(call = "forward", frac = 0,
+    n_ambig_cleaned = 0, n_ambig_in_finemap = 0, ambig_finemap = TRUE)
+  expect_false(grepl("A/T, C/G", methods_preprocessing(new_ctx(), g, NULL)))
+})
+
 test_that("LDSC methods + results emitted when the block ran, NULL otherwise", {
   ctx <- new_ctx()
   expect_true(grepl("LD Score Regression", methods_ldsc_h2(ctx, fx_gwas_full(), NULL)))

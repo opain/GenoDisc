@@ -48,7 +48,10 @@ HALF_WIN  <- WINDOW_BP / 2
 ss_dir   <- file.path(outdir, 'results', opt$gwas, 'gwas_sumstat')
 rem_path <- file.path(ss_dir, paste0(opt$gwas, '.cleaned.removed.gz'))
 ret_path <- file.path(ss_dir, paste0(opt$gwas, '.cleaned.retained.gz'))
-cln_path <- file.path(ss_dir, paste0(opt$gwas, '.cleaned.gz'))
+# Retained variants incl. strand-ambiguous ones (used by the strand-insensitive analyses); runs
+# from before the ambiguous split only have cleaned.gz.
+cln_path <- file.path(ss_dir, paste0(opt$gwas, '.cleaned.incl_ambig.gz'))
+if (!file.exists(cln_path)) cln_path <- file.path(ss_dir, paste0(opt$gwas, '.cleaned.gz'))
 out_path <- file.path(ss_dir, paste0(opt$gwas, '.lost_signals.rds'))
 
 removed <- fread(rem_path)

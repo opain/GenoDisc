@@ -24,7 +24,7 @@ source(file.path(opt$pipeline_dir, 'scripts', 'functions', 'utils_functions.R'))
 
 outdir <- read_param(config = opt$config_file, param = 'outdir', return_obj = F)
 
-ss <- fread(paste0(outdir, '/results/', opt$gwas, '/gwas_sumstat/', opt$gwas, '.cleaned.gz'),
+ss <- fread(paste0(outdir, '/results/', opt$gwas, '/gwas_sumstat/', opt$gwas, '.cleaned.incl_ambig.gz'),
             select = "P")
 ss <- ss[!is.na(P) & P > 0 & P <= 1]
 setorder(ss, P)

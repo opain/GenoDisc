@@ -35,6 +35,15 @@ info: 0.9
 maf: 0.01
 maf_diff: 0.2
 
+# Strand-ambiguous (A/T, C/G) variants. They are always used by strand-insensitive
+# analyses (Manhattan/QQ, clumping, locus plots, MAGMA, PoPS) and never by analyses
+# aligning signed effects to external data (SMR, FUSION TWAS/PWAS, LDSC, SumHer,
+# SBayesRC). ambig_finemap: T also uses them in COJO and SuSiE fine-mapping when their
+# strand can be established - the GWAS is consistently on one strand (<= 1% or >= 99%
+# of non-ambiguous variants strand-flipped), or per variant from reported allele
+# frequency (MAF <= 0.4). Requires a reference that includes ambiguous variants.
+ambig_finemap: T
+
 ############
 # Specify desired output
 ############

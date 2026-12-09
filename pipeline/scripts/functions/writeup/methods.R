@@ -45,8 +45,39 @@ methods_preprocessing <- function(ctx, g, meta) {
     "minor-allele frequency (MAF) was below {fmt_num(maf, opt)}, or if the reported and ",
     "reference MAF differed by more than {fmt_num(maf_diff, opt)}; alleles were harmonised to ",
     "the reference and strand-ambiguous and duplicate variants resolved.",
-    "{build_clause}{count_clause}"
+    "{build_clause}{count_clause}{.ambig_clause(v, opt)}"
   )
+}
+
+# Strand-ambiguous (A/T, C/G) variant handling, from <gwas>.cleaned.strand_check.json
+# (runs before it existed have none -> "").
+.ambig_clause <- function(v, opt) {
+  sc <- if (!is.null(v)) v$strand_check else NULL
+  if (is.null(sc) || is.null(sc$n_ambig_cleaned)) return("")
+  n_amb <- sc$n_ambig_cleaned
+  if (is.na(n_amb) || n_amb == 0) return("")  # none passed QC (e.g. reference without A/T, C/G SNPs)
+  n_fm  <- if (is.null(sc$n_ambig_in_finemap)) 0 else sc$n_ambig_in_finemap
+  base <- gstr(
+    " The {fmt_int(n_amb)} strand-ambiguous (A/T, C/G) variants passing QC were used for ",
+    "clumping, MAGMA, PoPS and the Manhattan, QQ and locus plots, but excluded from analyses ",
+    "aligning effect directions to external data (SMR, TWAS/PWAS, LDSC and heritability).")
+  call <- if (is.null(sc$call)) "not_assessed" else sc$call
+  frac_txt <- if (!is.null(sc$frac) && !is.na(sc$frac)) gstr(" ({fmt_num(100 * sc$frac, opt)}% of non-ambiguous variants required a strand flip)") else ""
+  strand <- switch(call,
+    forward = gstr(" The GWAS was consistently on the reference strand{frac_txt}"),
+    reverse = gstr(" The GWAS was consistently on the opposite strand to the reference{frac_txt}, so ambiguous alleles were complemented"),
+    inconsistent = if (identical(sc$freq_resolution, "used")) {
+      gstr(" The GWAS strand was inconsistent{frac_txt}; ambiguous variants were oriented individually using reported allele frequency where MAF was at most 0.4")
+    } else {
+      gstr(" The GWAS strand was inconsistent{frac_txt} and no directional allele frequency was available to orient ambiguous variants")
+    },
+    "")
+  fm <- if (isTRUE(sc$ambig_finemap) && n_fm > 0) {
+    gstr("{strand}, and the {fmt_int(n_fm)} ambiguous variants with an established strand were included in COJO and SuSiE fine-mapping.")
+  } else if (nzchar(strand)) {
+    gstr("{strand}; ambiguous variants were not used in COJO or SuSiE fine-mapping.")
+  } else " Ambiguous variants were not used in COJO or SuSiE fine-mapping."
+  paste0(base, fm)
 }
 
 # ---- heritability: LDSC -----------------------------------------------------

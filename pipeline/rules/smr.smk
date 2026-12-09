@@ -25,6 +25,31 @@ rule format_sumstats_smr:
       --config_file {params.config_file} > {log} 2>&1"
 
 ####
+# Format sumstats for COJO / Manc-COJO. Same format as the SMR input, but from
+# .cleaned.finemap.gz, which also holds strand-ambiguous variants whose strand was
+# established (SMR keeps the non-ambiguous .cleaned.cojo).
+####
+
+rule format_sumstats_cojo:
+  input:
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.finemap.gz"
+  output:
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.finemap.cojo"
+  benchmark:
+    "{outdir}/benchmarks/format_sumstats_cojo_{gwas}.tsv"
+  conda:
+    "../envs/main.yaml"
+  params:
+    config_file=config['config_file']
+  log:
+    "{outdir}/logs/format_sumstats_cojo-{gwas}.log"
+  shell:
+    "Rscript --vanilla {workflow.basedir}/scripts/format_sumstats_smr.R --pipeline_dir {workflow.basedir} \
+      --gwas {wildcards.gwas} \
+      --suffix .finemap \
+      --config_file {params.config_file} > {log} 2>&1"
+
+####
 # Run SMR using eQTL
 ####
 

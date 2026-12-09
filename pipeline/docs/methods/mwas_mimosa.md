@@ -55,8 +55,9 @@ The installed FUSION has no `--hsq_p` filter, so no CpG is dropped by heritabili
   imputation r² ≥ 0.7); MIMOSA uses only SNPs present in the GWAS.
 - **CpGs with one usable SNP** are tested (MIMOSA requires ≥ 2).
 - **Strand-ambiguous SNPs** (median 14% of non-zero-weight SNPs, ~11% of weight
-  variance) are unavailable because GenoDisc's references exclude them; MIMOSA's
-  authors used a full 1000G reference.
+  variance) are unavailable: FUSION drops them, and GenoDisc does not pass them to
+  analyses aligning effects to external weights (and references before v1.10.0
+  exclude them); MIMOSA's authors used a full 1000G reference.
 - MIMOSA's published run also used an unpublished author-local prefilter
   directory; we test every CpG passing the documented R² rule.
 - One model file (`cg02152968`) is internally inconsistent (597 weights for a

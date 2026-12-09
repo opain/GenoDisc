@@ -26,7 +26,7 @@ _pops_munged_dir = f"{resdir}/data/pops/munged"
 # ENSGID MAGMA gene analysis for PoPS (snp-wise=mean, as PoPS expects).
 rule pops_magma:
   input:
-    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.gz",
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.incl_ambig.gz",
     rules.magma_ensgid_annot.output.annot
   output:
     raw="{outdir}/results/{gwas}/pops/{gwas}.pops_magma.genes.raw",
@@ -42,7 +42,7 @@ rule pops_magma:
     "{outdir}/logs/pops_magma-{gwas}.log"
   shell:
     "(set -eo pipefail; mkdir -p {outdir}/results/{wildcards.gwas}/pops; "
-    "gzip -f -d -c {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.gz > {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.pops_magma; "
+    "gzip -f -d -c {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.incl_ambig.gz > {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.pops_magma; "
     "{params.resdir}/software/magma/magma "
     "  --bfile {params.resdir}/data/magma_ref/1kg_hgdp_{params.population} "
     "  --pval {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.pops_magma use=SNP,P ncol=N "

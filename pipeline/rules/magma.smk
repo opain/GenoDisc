@@ -46,7 +46,7 @@ rule magma_annot_custom:
 # Run gene level association analysis
 rule magma_gene_level:
   input:
-    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.gz",
+    "{outdir}/results/{gwas}/gwas_sumstat/{gwas}.cleaned.incl_ambig.gz",
     annot=MAGMA_GENE_ANNOT
   output:
     "{outdir}/results/{gwas}/magma/magma_gene_level.genes.raw"
@@ -60,7 +60,7 @@ rule magma_gene_level:
   log:
     "{outdir}/logs/magma_gene_level-{gwas}.log"
   shell:
-    "(gzip -f -d -c {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.gz > {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene; \
+    "(gzip -f -d -c {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.incl_ambig.gz > {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene; \
     {params.resdir}/software/magma/magma \
       --bfile {params.resdir}/data/magma_ref/1kg_hgdp_{params.population} \
       --pval {outdir}/results/{wildcards.gwas}/gwas_sumstat/{wildcards.gwas}.cleaned.magma_gene use=SNP,P ncol=N \

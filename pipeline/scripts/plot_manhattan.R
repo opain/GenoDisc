@@ -25,7 +25,7 @@ source(file.path(opt$pipeline_dir, 'scripts', 'functions', 'utils_functions.R'))
 
 outdir <- read_param(config = opt$config_file, param = 'outdir', return_obj = F)
 
-ss_full <- fread(paste0(outdir, '/results/', opt$gwas, '/gwas_sumstat/', opt$gwas, '.cleaned.gz'),
+ss_full <- fread(paste0(outdir, '/results/', opt$gwas, '/gwas_sumstat/', opt$gwas, '.cleaned.incl_ambig.gz'),
                  select = c("CHR", "BP", "SNP", "P"))
 ss_full <- ss_full[!is.na(P) & P > 0 & P <= 1 & !is.na(BP) & !is.na(CHR)]
 ss_full[, CHR := as.integer(CHR)]

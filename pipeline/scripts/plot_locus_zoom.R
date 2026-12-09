@@ -74,7 +74,7 @@ for (f in clumped_files) {
   }
 }
 
-ss <- fread(paste0(outdir, '/results/', opt$gwas, '/gwas_sumstat/', opt$gwas, '.cleaned.gz'),
+ss <- fread(paste0(outdir, '/results/', opt$gwas, '/gwas_sumstat/', opt$gwas, '.cleaned.incl_ambig.gz'),
             select = c("CHR", "BP", "SNP", "P"))
 ss <- ss[!is.na(P) & P > 0 & P <= 1 & !is.na(BP) & !is.na(CHR)]
 ss[, CHR := as.integer(CHR)]
