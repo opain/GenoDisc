@@ -169,8 +169,20 @@ SHARED_DATA=(
   # only dense-epoch pipeline versions ship these panels (the picker is gated on
   # each version's registry), so the legacy epoch never reads them. A whole-dir
   # link also means a newly built panel needs no per-epoch staging.
+  # NOT shared for dense_ambig (moved to REF_DATA below): a second dense-reference
+  # epoch would otherwise rebuild the panels against its own reference INSIDE the
+  # shared dir, overwriting the v-dense copies (2026-12-09 incident).
   smr_panels
 )
+# dense_ambig: smr_panels is a real per-epoch dir, built on demand against this
+# epoch's reference by the first job that selects a panel (fetch -> build -> qc).
+if [[ "$EPOCH" == "dense_ambig" ]]; then
+  _shared=()
+  for x in "${SHARED_DATA[@]}"; do [[ "$x" == smr_panels ]] || _shared+=("$x"); done
+  SHARED_DATA=("${_shared[@]}")
+  REF_DATA+=( smr_panels )
+  REBUILD_REF+=( smr_panels )
+fi
 
 # A shared subdir that contains ONE reference-derived child: fusion_snp_weights
 # holds 56 downloaded FUSION weight panels (shared) + 'psychencode', which
