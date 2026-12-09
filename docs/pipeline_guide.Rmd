@@ -641,6 +641,13 @@ The pipeline organises intermediate outputs by GWAS within the specified output 
         {gwas}.manhattan_data.rds              # Raw filtered variants (used
                                                #   by the Shiny app to rebuild
                                                #   the Manhattan interactively)
+        {gwas}.cleaned.gz                      # Cleaned sumstats, non-ambiguous
+                                               #   variants only (SMR, SumHer, SBayesRC)
+        {gwas}.cleaned.incl_ambig.gz           # All cleaned variants incl. A/T, C/G
+                                               #   (plots, clumping, MAGMA, PoPS)
+        {gwas}.cleaned.finemap.gz              # Non-ambiguous + strand-resolved A/T,
+                                               #   C/G variants (COJO, SuSiE)
+        {gwas}.cleaned.strand_check.json       # Strand call + A/T, C/G variant counts
         {gwas}.cleaned.removed.gz              # QC-removed variants with P below
                                                #   removed_p_thresh (original user-build
                                                #   SNP/CHR/BP/P + removal reason)

@@ -631,9 +631,9 @@ and/or <code>twas_gsea_pathway: T</code>.</td>
 GWAS; adjust only if you understand the consequences.</p>
 <table>
 <colgroup>
-<col width="12%" />
-<col width="82%" />
-<col width="5%" />
+<col width="7%" />
+<col width="88%" />
+<col width="3%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -662,6 +662,14 @@ reported and reference-panel allele frequency</td>
 <td align="left"><code>0.2</code></td>
 </tr>
 <tr class="even">
+<td align="left"><code>ambig_finemap</code></td>
+<td align="left">Use strand-ambiguous (A/T, C/G) variants in COJO and
+SuSiE fine-mapping where their strand can be established (they are
+always used for plots, clumping, MAGMA and PoPS, and never for SMR,
+TWAS/PWAS, LDSC, SumHer or SBayesRC)</td>
+<td align="left"><code>T</code></td>
+</tr>
+<tr class="odd">
 <td align="left"><code>removed_p_thresh</code></td>
 <td align="left">Only QC-removed variants with <code>P</code> below this
 threshold are recorded in the <code>.cleaned.removed.gz</code> sidecar
@@ -1822,6 +1830,13 @@ portable bundle:</p>
         {gwas}.manhattan_data.rds              # Raw filtered variants (used
                                                #   by the Shiny app to rebuild
                                                #   the Manhattan interactively)
+        {gwas}.cleaned.gz                      # Cleaned sumstats, non-ambiguous
+                                               #   variants only (SMR, SumHer, SBayesRC)
+        {gwas}.cleaned.incl_ambig.gz           # All cleaned variants incl. A/T, C/G
+                                               #   (plots, clumping, MAGMA, PoPS)
+        {gwas}.cleaned.finemap.gz              # Non-ambiguous + strand-resolved A/T,
+                                               #   C/G variants (COJO, SuSiE)
+        {gwas}.cleaned.strand_check.json       # Strand call + A/T, C/G variant counts
         {gwas}.cleaned.removed.gz              # QC-removed variants with P below
                                                #   removed_p_thresh (original user-build
                                                #   SNP/CHR/BP/P + removal reason)

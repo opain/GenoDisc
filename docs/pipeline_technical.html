@@ -654,9 +654,27 @@ standardised set of column names. For example, <code>PVALUE</code>,
 <code>PVAL</code>, <code>P_VALUE</code>, and <code>GC_PVALUE</code> are
 all mapped to <code>P</code>.</p></li>
 <li><p><strong>Allele harmonisation</strong>: Alleles are harmonised
-against the 1000 Genomes reference panel. Strand-ambiguous variants are
-checked against reference allele frequencies and removed if they cannot
-be resolved.</p></li>
+against the 1000 Genomes + HGDP reference panel, complementing
+non-ambiguous variants reported on the opposite strand. Strand-ambiguous
+(A/T, C/G) variants (from v1.10.0, whose reference includes them) are
+handled by analysis type, using a strand check: the GWAS is on the
+reference strand if at most 1% of matched non-ambiguous variants needed
+a strand flip, on the opposite strand (ambiguous alleles complemented)
+if at least 99% did, and otherwise inconsistent, in which case each
+ambiguous variant with reported and reference MAF at most 0.4 is
+oriented by whether its reported and reference allele frequencies fall
+on the same side of 0.5 (when a directional allele-frequency column is
+reported). The cleaned output is then split:
+<code>&lt;gwas&gt;.cleaned.incl_ambig.gz</code> (all variants) feeds the
+strand-insensitive analyses (Manhattan/QQ, lost signals, clumping, locus
+plots, MAGMA, PoPS); <code>&lt;gwas&gt;.cleaned.finemap.gz</code> adds
+ambiguous variants with an established strand to the non-ambiguous ones
+for COJO and SuSiE (config <code>ambig_finemap</code>, default
+<code>T</code>); <code>&lt;gwas&gt;.cleaned.gz</code> and the munged
+copies stay non-ambiguous for analyses aligning effects to external data
+(SMR, FUSION TWAS/PWAS, LDSC, SumHer, SBayesRC). The result is recorded
+in <code>&lt;gwas&gt;.cleaned.strand_check.json</code> and shown in the
+viewer’s GWAS QC table.</p></li>
 <li><p><strong>Genome build detection and liftover</strong>: If the
 summary statistics do not match the GRCh37/hg19 build, the pipeline
 attempts automatic coordinate liftover using the UCSC liftOver
