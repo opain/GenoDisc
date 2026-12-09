@@ -330,6 +330,13 @@ run mkdir -p "$VIEW/data" "$VIEW/software"
 
 # 3a. Shared data/ + software/ -> relative symlinks into common/.
 for n in "${!PLAN_DATA[@]}"; do
+  # dense_ambig rebuilds the psychencode child from the raw weights, which
+  # format_psychencode deletes once formatted - so its download flag must not be
+  # shared, or Step 4 skips the download and format_psychencode finds no weights.
+  if [[ "$EPOCH" == "dense_ambig" && "$n" == "download_psychENCODE_weights.done" ]]; then
+    say "  [rebuild] data/$n -> not carried over (raw weights re-downloaded by Step 4)"
+    continue
+  fi
   case "${PLAN_DATA[$n]}" in
     SHARED|SHARED_FLAG) symlink_rel "$COMMON/data/$n" "$VIEW/data/$n";;
   esac
