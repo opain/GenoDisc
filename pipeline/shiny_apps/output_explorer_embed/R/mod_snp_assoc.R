@@ -329,12 +329,12 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       pv_choices <- c("Genome-wide significance (p < 5e-8)" = 5e-8)
       if (identical(default_method, "ld_clumping"))
         pv_choices <- c(pv_choices, "Suggestive significance (p < 1e-5)" = 1e-5)
-      # Method, threshold, column choice and CSV download sit in a collapsible
-      # "Table options" box above the table (summary line shows the current
-      # method + threshold), so the table can use the full width.
+      # Method, threshold, column choice, the COJO / nearest-gene toggles and the
+      # CSV download sit in a collapsible "Table options" box above the table,
+      # so the table can use the full width.
       tagList(
         tags$details(class = "gd-details", style = "margin-bottom:10px;",
-          tags$summary("Table options: ", textOutput(ns("lead_opts_summary"), inline = TRUE)),
+          tags$summary("Table options"),
           tags$div(class = "gd-details-body",
             tags$div(class = "gd-lead-opts",
               radioButtons(ns("clumping_type"), "Select method:",
@@ -344,18 +344,16 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
                            choices = pv_choices,
                            selected = 5e-8),
               uiOutput(ns("lead_cols_ui"))),
+            uiOutput(ns("cojo_hide_ui")),
+            uiOutput(ns("lead_pc_ui")),
             downloadButton(ns("lead_download"), "Download table (CSV)",
                            class = "btn btn-default btn-sm"))),
         tags$div(
           uiOutput(ns("cojo_status_message")),
           uiOutput(ns("lead_status_message")),
           uiOutput(ns("cojo_locus_hint")),
-          uiOutput(ns("cojo_hide_ui")),
           uiOutput(ns("cojo_caption_ui")),
-          dataTableOutput(ns("snp_assoc_lead_table")),
-          # Nearest-gene protein-coding toggle sits with the table it affects,
-          # kept apart from the locus-plot controls further down.
-          uiOutput(ns("lead_pc_ui")),
+          tags$div(class = "gd-lead-table", dataTableOutput(ns("snp_assoc_lead_table"))),
           uiOutput(ns("lead_legend")),
           tags$hr(),
           uiOutput(ns("lp_section"))   # header + dynamic dashboard (LD clumping only), or static PNG on older bundles
@@ -735,13 +733,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
     }
     snp_assoc_lead_data <- reactive(.lead_data(TRUE))
 
-    # ---- Table options: summary line, column chooser, CSV download ----
-    output$lead_opts_summary <- renderText({
-      req(input$clumping_type, input$pvalue_threshold)
-      method <- if (input$clumping_type == "cojo_analysis") "COJO" else "LD-based clumping"
-      thr <- if (isTRUE(as.numeric(input$pvalue_threshold) == 1e-5)) "1e-5" else "5e-8"
-      paste0(method, ", p < ", thr)
-    })
+    # ---- Table options: column chooser, CSV download ----
 
     # Columns of the current table; a reactiveVal so the chooser only re-renders
     # when the column set changes (method switch), not on every data change.
@@ -853,7 +845,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
                          "border-radius:8px; padding:10px 14px; color:#2c3e50; margin-bottom:12px;"),
           icon("circle-info"),
           HTML(paste0(" Interactive locus plots are available under <strong>LD-based clumping</strong>: ",
-                      "choose that method (<em>Select method</em>, left) and click a lead-variant row to open one.")))
+                      "choose that method under <em>Table options</em> above and click a lead-variant row to open one.")))
     })
 
     # Distinct from the COJO reference-too-small banner above: this fires when the
@@ -996,18 +988,15 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       datatable(d, rownames = F, width = 7,
         selection = sel,
         options = list(
-          # COJO's extra joint columns would squeeze NearestGene into a narrow,
-          # very tall column; scroll horizontally instead.
-          # autoWidth is needed for DT to honour the NearestGene width below.
-          scrollX = identical(input$clumping_type, "cojo_analysis"),
-          autoWidth = identical(input$clumping_type, "cojo_analysis"),
+          # The table sizes to its columns (CSS .gd-lead-table); only the table
+          # itself scrolls sideways when it is wider than the panel.
+          dom = 'lf<"gd-xscroll"t>ip',
+          autoWidth = FALSE,
           rowCallback = JS(js),
           columnDefs = c(
             list(list(className = 'dt-center', targets = 0:last),
                  list(width = '60px', targets = exp_idx)),
-            if (!is.na(ng_idx)) list(list(
-              width = if (identical(input$clumping_type, "cojo_analysis")) '400px' else '600px',
-              targets = ng_idx)))))
+            if (!is.na(ng_idx)) list(list(className = 'dt-center gd-ng', targets = ng_idx)))))
     }, server = FALSE)   # small table: load it whole, so paging/sorting needs no server round trip
 
     snp_assoc_finemap_data <- reactive({

@@ -600,11 +600,22 @@ ui <- fluidPage(
     /* Lead-variant Table options: method / threshold / columns side by side,
        wrapping on narrow screens; radio labels on one line; columns in a grid. */
     .gd-lead-opts { display: flex; flex-wrap: wrap; gap: 4px 48px; align-items: flex-start; }
+    .gd-lead-opts > * { flex: 0 0 auto; }
     .gd-lead-opts .radio label { white-space: nowrap; }
+    /* Column chooser takes the remaining width of the box and wraps within it. */
+    .gd-lead-opts > .shiny-html-output { flex: 1 1 320px; min-width: 0; }
+    .gd-col-grid .form-group, .gd-col-grid .shiny-input-container { width: 100% !important; }
     .gd-col-grid .shiny-options-group {
-      display: grid; grid-template-columns: repeat(4, max-content); gap: 0 22px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); gap: 0 14px;
     }
     .gd-col-grid .shiny-options-group .checkbox { margin: 0 0 4px 0; }
+    .gd-details-body .checkbox label { white-space: nowrap; }
+    /* Lead-variant table sizes to its columns; only the table scrolls sideways
+       when it is wider than the panel. */
+    .gd-lead-table .gd-xscroll { clear: both; overflow-x: auto; max-width: 100%; }
+    .gd-lead-table table.dataTable { width: auto !important; margin: 0; }
+    .gd-lead-table table.dataTable th, .gd-lead-table table.dataTable td { white-space: nowrap; }
+    .gd-lead-table table.dataTable td.gd-ng { min-width: 260px; max-width: 520px; white-space: normal; }
 
     /* ===== Plot outputs =====
        Round the corners of every plotOutput visually via overflow:hidden on
