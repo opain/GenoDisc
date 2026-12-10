@@ -48,3 +48,56 @@ render_standard_dt <- function(data, sci_cols = NULL, center_targets = "_all",
 
   DT::datatable(data, rownames = FALSE, options = opts, escape = escape, ...)
 }
+
+#' Format numeric DT columns for display only, so they still sort numerically
+#'
+#' Tables render with server-side processing, where sorting happens in R on the
+#' column itself: a P value pre-formatted as text ("1.06e-17") then sorts
+#' alphabetically. Keep such columns numeric and format them in the browser
+#' instead: `digits` significant digits (exponential below 1e-4, like %g), and
+#' "NA" for missing values.
+#'
+#' @param dt A DT datatable (rownames = FALSE)
+#' @param columns Column names to format
+#' @param digits Significant digits
+#' @return The datatable with a columnDefs render added
+gd_dt_signif <- function(dt, columns, digits = 3) {
+  idx <- match(columns, names(dt$x$data)) - 1L
+  idx <- idx[!is.na(idx)]
+  if (length(idx) == 0) return(dt)
+  js <- DT::JS(sprintf(paste0(
+    "function(d, type) {",
+    "  if (type !== 'display') return d;",
+    "  if (d === null || d === '' || d === 'NA' || isNaN(+d)) return 'NA';",
+    "  var x = +d; if (x === 0) return '0';",
+    "  var e = Math.floor(Math.log10(Math.abs(x)));",
+    "  var s = (e < -4 || e >= %d) ? x.toExponential(%d) : x.toPrecision(%d);",
+    "  var m = s.split('e');",
+    "  if (m[0].indexOf('.') >= 0) m[0] = m[0].replace(/0+$/, '').replace(/\\.$/, '');",
+    "  return m.join('e');",
+    "}"), digits, digits - 1L, digits))
+  dt$x$options$columnDefs <- c(dt$x$options$columnDefs,
+                               list(list(targets = idx, render = js)))
+  dt
+}
+
+#' Display whole-number DT columns with thousands separators ("NA" if missing),
+#' keeping them numeric so they sort numerically (see gd_dt_signif).
+#'
+#' @param dt A DT datatable (rownames = FALSE)
+#' @param columns Column names to format
+#' @return The datatable with a columnDefs render added
+gd_dt_int <- function(dt, columns) {
+  idx <- match(columns, names(dt$x$data)) - 1L
+  idx <- idx[!is.na(idx)]
+  if (length(idx) == 0) return(dt)
+  js <- DT::JS(paste0(
+    "function(d, type) {",
+    "  if (type !== 'display') return d;",
+    "  if (d === null || d === '' || d === 'NA' || isNaN(+d)) return 'NA';",
+    "  return Math.round(+d).toLocaleString('en-US');",
+    "}"))
+  dt$x$options$columnDefs <- c(dt$x$options$columnDefs,
+                               list(list(targets = idx, render = js)))
+  dt
+}

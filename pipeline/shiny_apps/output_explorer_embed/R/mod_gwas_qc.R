@@ -584,7 +584,6 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
       req(!is.null(loci) && nrow(loci) > 0)
       d <- as.data.frame(loci)
       d$reason      <- gd_reason_label(d$reason)
-      d$lead_P      <- formatC(d$lead_P, format = "e", digits = 2)
       d$lost_signal <- ifelse(isTRUE_vec(d$lost_signal), "Yes", "No")
       names(d) <- c("CHR", "Lead SNP", "Lead BP", "Lead P", "Reason",
                     "# removed", "# retained (±500kb)",
@@ -596,6 +595,8 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
         d, rownames = FALSE, escape = TRUE, selection = "none",
         options = list(dom = "tp", paging = TRUE, pageLength = 10,
                        order = list(list(3, "asc"))))
+      # Lead P stays numeric so it sorts numerically; formatted in the browser.
+      dt <- gd_dt_signif(dt, "Lead P")
       dt <- DT::formatStyle(dt, "Signal lost?", target = "row",
         backgroundColor = DT::styleEqual("Yes", "#fdecea"))
       # Bold values below the job's QC thresholds (from the cleaner log): such a

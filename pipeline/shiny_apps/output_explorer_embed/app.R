@@ -585,6 +585,27 @@ ui <- fluidPage(
     }
     @keyframes gd-spin { to { transform: rotate(360deg); } }
 
+    /* Busy spinner on any plot while it redraws (same look as the loading
+       overlay). Shiny fades a recalculating output to 0.3 opacity, which would
+       also fade the spinner, so fade only the old image instead. */
+    .shiny-plot-output.recalculating { opacity: 1 !important; position: relative; min-height: 120px; }
+    .shiny-plot-output.recalculating > img { opacity: 0.3; }
+    .shiny-plot-output.recalculating::after {
+      content: ''; position: absolute; top: 50%; left: 50%; z-index: 10;
+      width: 42px; height: 42px; margin: -21px 0 0 -21px;
+      border: 4px solid var(--gd-border); border-top-color: var(--gd-accent);
+      border-radius: 50%; animation: gd-spin 0.8s linear infinite;
+    }
+
+    /* Lead-variant Table options: method / threshold / columns side by side,
+       wrapping on narrow screens; radio labels on one line; columns in a grid. */
+    .gd-lead-opts { display: flex; flex-wrap: wrap; gap: 4px 48px; align-items: flex-start; }
+    .gd-lead-opts .radio label { white-space: nowrap; }
+    .gd-col-grid .shiny-options-group {
+      display: grid; grid-template-columns: repeat(4, max-content); gap: 0 22px;
+    }
+    .gd-col-grid .shiny-options-group .checkbox { margin: 0 0 4px 0; }
+
     /* ===== Plot outputs =====
        Round the corners of every plotOutput visually via overflow:hidden on
        the wrapper. The underlying <img> stays rectangular, so right-click →

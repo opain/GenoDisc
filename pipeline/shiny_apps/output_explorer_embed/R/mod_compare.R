@@ -32,17 +32,14 @@ if (!exists("%||%", mode = "function", envir = baseenv(), inherits = FALSE)) {
 .gd_hatch_bg <- "#f6f7f9" # not tested background
 .gd_hatch_fg <- "#c4cad5" # not tested stroke
 
-# NA-aware numeric formatter for DT tables. `signif(NA, 3)` returns
-# NA_real_ which DT renders as an empty cell; users can't distinguish
-# "value missing" from "cell not populated". Convert to a character
-# vector so NA becomes the literal string "NA".
-.fmt_sig <- function(v, digits = 3) {
-  ifelse(is.na(v), "NA",
-         formatC(signif(as.numeric(v), digits), format = "g", digits = digits))
-}
-.fmt_int <- function(v) {
-  ifelse(is.na(v), "NA", formatC(as.integer(v), format = "d", big.mark = ","))
-}
+# Numeric columns for the compare DT tables. They stay numeric so the
+# (server-side) tables sort numerically; .cmp_dt() formats them in the
+# browser, showing missing values as "NA" rather than an empty cell.
+.fmt_sig <- function(v, digits = 3) signif(suppressWarnings(as.numeric(v)), digits)
+.fmt_int <- function(v) suppressWarnings(as.integer(v))
+.CMP_SIG_COLS <- c("Statistic", "BETA", "SE", "Z", "P", "P.FDR", "Estimate", "Reversal_Z", "rG")
+.CMP_INT_COLS <- c("N Drugs", "N Genes", "N SNPs")
+.cmp_dt <- function(dt) gd_dt_int(gd_dt_signif(dt, .CMP_SIG_COLS), .CMP_INT_COLS)
 
 # Factor the `gwas` column with raw names as levels but human-readable
 # labels as the displayed values. When `gwas_labels_map` (a named char
@@ -184,11 +181,11 @@ if (!exists("%||%", mode = "function", envir = baseenv(), inherits = FALSE)) {
       style = "color: var(--gd-text-mute); margin-bottom: 8px;",
       sprintf("All %s rows for %s across the %d selected GWAS.",
               ent_type, ent_id, length(gwas_vec))),
-    DT::datatable(
+    .cmp_dt(DT::datatable(
       out, rownames = FALSE,
       options = list(pageLength = 25, dom = "tip",
                       order = list(list(0, "asc")))
-    )
+    ))
   ))
 }
 
@@ -831,10 +828,10 @@ tissue_compare_server <- function(id, gwas_data, selected_gwas_multi,
         check.names = FALSE, stringsAsFactors = FALSE
       )
       if (is_bs) names(out)[names(out) == "Tissue"] <- "Stage"
-      DT::datatable(out, rownames = FALSE,
+      .cmp_dt(DT::datatable(out, rownames = FALSE,
                     filter = "top", selection = "none",
                     options = list(pageLength = 20, server = TRUE,
-                                    order = list(list(4, "asc"))))
+                                    order = list(list(4, "asc")))))
     }, server = TRUE)
 
     observeEvent(input$tissue_compare_tbl_rows_selected, {
@@ -1151,10 +1148,10 @@ locus_compare_server <- function(id, gwas_data, selected_gwas_multi,
         P          = .fmt_sig(slice$p, 3),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(4, "asc"))))
+                                     order = list(list(4, "asc")))))
     }, server = TRUE)
 
     observeEvent(input$locus_compare_tbl_rows_selected, {
@@ -1573,10 +1570,10 @@ gene_compare_server <- function(id, gwas_data, selected_gwas_multi,
       # Sort by P.FDR by default. Column index depends on how many
       # extra columns are present.
       pfdr_col <- which(names(out) == "P.FDR") - 1L  # 0-based for DT
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(pfdr_col, "asc"))))
+                                     order = list(list(pfdr_col, "asc")))))
     }, server = TRUE)
 
     observeEvent(input$gene_compare_tbl_rows_selected, {
@@ -2062,10 +2059,10 @@ atc_compare_server <- function(id, gwas_data, selected_gwas_multi,
         `P.FDR`     = .fmt_sig(slice$fdr, 3),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(5, "asc"))))
+                                     order = list(list(5, "asc")))))
     }, server = TRUE)
 
     output$magma_download_plot <- downloadHandler(
@@ -2176,10 +2173,10 @@ atc_compare_server <- function(id, gwas_data, selected_gwas_multi,
         `P.FDR`    = .fmt_sig(slice$fdr, 3),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(8, "asc"))))
+                                     order = list(list(8, "asc")))))
     }, server = TRUE)
 
     output$gsea_download_plot <- downloadHandler(
@@ -2623,10 +2620,10 @@ drug_compare_server <- function(id, gwas_data, selected_gwas_multi,
         `P.FDR` = .fmt_sig(slice$fdr, 3),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(6, "asc"))))
+                                     order = list(list(6, "asc")))))
     }, server = TRUE)
 
     output$magma_download_plot <- downloadHandler(
@@ -2738,10 +2735,10 @@ drug_compare_server <- function(id, gwas_data, selected_gwas_multi,
         `P.FDR`    = .fmt_sig(slice$fdr, 3),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(8, "asc"))))
+                                     order = list(list(8, "asc")))))
     }, server = TRUE)
 
     output$gsea_download_plot <- downloadHandler(
@@ -3354,10 +3351,10 @@ gencor_compare_server <- function(id, gwas_data, selected_gwas_multi) {
         Reliability   = gencor_reliability_cell(slice),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none", escape = setdiff(seq_len(ncol(out)), ncol(out)),
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(5, "asc"))))
+                                     order = list(list(5, "asc")))))
     }, server = TRUE)
 
     observeEvent(input$gencor_tbl_rows_selected, {
@@ -3385,9 +3382,9 @@ gencor_compare_server <- function(id, gwas_data, selected_gwas_multi) {
       showModal(modalDialog(
         title = sprintf("%s (%s)", ref_lab, unique(d$ref_name)[1L]),
         size  = "l", easyClose = TRUE, footer = modalButton("Close"),
-        DT::datatable(out, rownames = FALSE,
+        .cmp_dt(DT::datatable(out, rownames = FALSE,
                       options = list(pageLength = 25, dom = "tip",
-                                      order = list(list(0, "asc"))))
+                                      order = list(list(0, "asc")))))
       ))
     }, ignoreInit = TRUE)
 
@@ -3732,10 +3729,10 @@ cmap_compare_server <- function(id, gwas_data, selected_gwas_multi,
         `P.FDR`    = .fmt_sig(slice$fdr, 3),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(8, "asc"))))
+                                     order = list(list(8, "asc")))))
     }, server = TRUE)
 
     observeEvent(input$cmap_pert_tbl_rows_selected, {
@@ -3859,10 +3856,10 @@ cmap_compare_server <- function(id, gwas_data, selected_gwas_multi,
         `P.FDR`    = .fmt_sig(slice$fdr, 3),
         check.names = FALSE, stringsAsFactors = FALSE
       )
-      DT::datatable(out, rownames = FALSE, filter = "top",
+      .cmp_dt(DT::datatable(out, rownames = FALSE, filter = "top",
                      selection = "none",
                      options = list(pageLength = 20, server = TRUE,
-                                     order = list(list(8, "asc"))))
+                                     order = list(list(8, "asc")))))
     }, server = TRUE)
 
     observeEvent(input$cmap_moa_tbl_rows_selected, {

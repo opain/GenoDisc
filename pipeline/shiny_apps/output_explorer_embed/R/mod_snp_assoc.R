@@ -336,14 +336,14 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
         tags$details(class = "gd-details", style = "margin-bottom:10px;",
           tags$summary("Table options: ", textOutput(ns("lead_opts_summary"), inline = TRUE)),
           tags$div(class = "gd-details-body",
-            fluidRow(
-              column(3, radioButtons(ns("clumping_type"), "Select method:",
-                                     choices = lead_choices,
-                                     selected = default_method)),
-              column(3, radioButtons(ns("pvalue_threshold"), "Select P-value Threshold:",
-                                     choices = pv_choices,
-                                     selected = 5e-8)),
-              column(6, uiOutput(ns("lead_cols_ui")))),
+            tags$div(class = "gd-lead-opts",
+              radioButtons(ns("clumping_type"), "Select method:",
+                           choices = lead_choices,
+                           selected = default_method),
+              radioButtons(ns("pvalue_threshold"), "Select P-value Threshold:",
+                           choices = pv_choices,
+                           selected = 5e-8),
+              uiOutput(ns("lead_cols_ui"))),
             downloadButton(ns("lead_download"), "Download table (CSV)",
                            class = "btn btn-default btn-sm"))),
         tags$div(
@@ -759,8 +759,9 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
 
     output$lead_cols_ui <- renderUI({
       all <- lead_cols_all(); req(all)
-      checkboxGroupInput(ns("lead_cols"), "Columns shown:", choices = all, inline = TRUE,
-                         selected = setdiff(all, isolate(lead_cols_hidden())))
+      tags$div(class = "gd-col-grid",
+        checkboxGroupInput(ns("lead_cols"), "Columns shown:", choices = all,
+                           selected = setdiff(all, isolate(lead_cols_hidden()))))
     })
 
     # Columns to show / download: all but the hidden ones (all of them if the
@@ -1007,7 +1008,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
             if (!is.na(ng_idx)) list(list(
               width = if (identical(input$clumping_type, "cojo_analysis")) '400px' else '600px',
               targets = ng_idx)))))
-    })
+    }, server = FALSE)   # small table: load it whole, so paging/sorting needs no server round trip
 
     snp_assoc_finemap_data <- reactive({
       req(gwas_data(), input$l_param)
@@ -1202,11 +1203,9 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
           header,
           uiOutput(ns("lp_status")),
           uiOutput(ns("lp_controls_ui")),
-          # Spinner while the (often slow) locus plot is drawn after a row click.
+          # (A busy spinner shows while it redraws: see .shiny-plot-output.recalculating in app.R.)
           tags$div(style = "max-width: 1100px;",
-                   shinycssloaders::withSpinner(plotOutput(ns("lp_plot"), height = "auto"),
-                                                type = 6, color = "#14b8a6",
-                                                proxy.height = "300px")),
+                   plotOutput(ns("lp_plot"), height = "auto")),
           uiOutput(ns("lp_legends")),
           tags$hr(),
           tags$h5("Gene association summary (genes in positional order)"),
@@ -1463,9 +1462,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       w <- max(640, 240 + 26 * dm$ngenes)   # min width holds the horizontal legend row
       h <- max(220, 90 + 24 * dm$nrows) + (if ((dm$nlegends %||% 0) > 0) 120 else 0)
       tags$div(style = "overflow-x: auto;",
-        shinycssloaders::withSpinner(
-          plotOutput(ns("lp_grid"), width = paste0(w, "px"), height = paste0(h, "px")),
-          type = 6, color = "#14b8a6"))
+        plotOutput(ns("lp_grid"), width = paste0(w, "px"), height = paste0(h, "px")))
     })
     output$lp_grid <- renderPlot({
       p <- lp_grid_build()
