@@ -1484,6 +1484,29 @@ h2GencorServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags
         DT::formatSignif(columns = c("p", "FDR p"), digits = 3)
     })
 
+    # Show only the method tabs for analyses that ran: LDSC (h² and/or rG
+    # sub-tabs), SBayesRC, SumHer. If the selected tab gets hidden, move to the
+    # first visible one. input$h2_gencor_tabs is a dependency so this re-runs
+    # once the tabsets are bound and the messages aren't dropped.
+    observe({
+      cf <- config_flags(); req(cf)
+      input$h2_gencor_tabs
+      show_h2     <- isTRUE(cf$ldsc)
+      show_rg     <- isTRUE(cf$ldsc_gencor) || isTRUE(cf$gencor_within)
+      show <- c(ldsc = show_h2 || show_rg, sbayesrc_r = isTRUE(cf$sbayesrc_r),
+                sumher = isTRUE(cf$sumher))
+      for (v in names(show))
+        if (show[[v]]) showTab("h2_gencor_tabs", v) else hideTab("h2_gencor_tabs", v)
+      if (show_h2) showTab("ldsc_tabs", "h2") else hideTab("ldsc_tabs", "h2")
+      if (show_rg) showTab("ldsc_tabs", "gencor") else hideTab("ldsc_tabs", "gencor")
+      cur <- isolate(input$h2_gencor_tabs)
+      if (any(show) && (is.null(cur) || !isTRUE(show[[cur]])))
+        updateTabsetPanel(session, "h2_gencor_tabs", selected = names(show)[show][1])
+      cur_l <- isolate(input$ldsc_tabs)
+      if (!show_h2 && show_rg && !identical(cur_l, "gencor"))
+        updateTabsetPanel(session, "ldsc_tabs", selected = "gencor")
+    })
+
     # Auto-jump between sub-tabs on compare-mode transition would confuse
     # users here — both sub-tabs work in both modes (h² shows 1 vs N rows;
     # rG swaps content in-place), so no showTab/hideTab / auto-focus is

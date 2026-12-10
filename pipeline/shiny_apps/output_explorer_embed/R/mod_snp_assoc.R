@@ -329,17 +329,24 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       pv_choices <- c("Genome-wide significance (p < 5e-8)" = 5e-8)
       if (identical(default_method, "ld_clumping"))
         pv_choices <- c(pv_choices, "Suggestive significance (p < 1e-5)" = 1e-5)
-      fluidPage(
-        sidebarPanel(
-          radioButtons(ns("clumping_type"), "Select method:",
-                       choices = lead_choices,
-                       selected = default_method),
-          radioButtons(ns("pvalue_threshold"), "Select P-value Threshold:",
-                       choices = pv_choices,
-                       selected = 5e-8),
-          width = 3
-        ),
-        mainPanel(
+      # Method, threshold, column choice and CSV download sit in a collapsible
+      # "Table options" box above the table (summary line shows the current
+      # method + threshold), so the table can use the full width.
+      tagList(
+        tags$details(class = "gd-details", style = "margin-bottom:10px;",
+          tags$summary("Table options: ", textOutput(ns("lead_opts_summary"), inline = TRUE)),
+          tags$div(class = "gd-details-body",
+            fluidRow(
+              column(3, radioButtons(ns("clumping_type"), "Select method:",
+                                     choices = lead_choices,
+                                     selected = default_method)),
+              column(3, radioButtons(ns("pvalue_threshold"), "Select P-value Threshold:",
+                                     choices = pv_choices,
+                                     selected = 5e-8)),
+              column(6, uiOutput(ns("lead_cols_ui")))),
+            downloadButton(ns("lead_download"), "Download table (CSV)",
+                           class = "btn btn-default btn-sm"))),
+        tags$div(
           uiOutput(ns("cojo_status_message")),
           uiOutput(ns("lead_status_message")),
           uiOutput(ns("cojo_locus_hint")),
@@ -351,8 +358,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
           uiOutput(ns("lead_pc_ui")),
           uiOutput(ns("lead_legend")),
           tags$hr(),
-          uiOutput(ns("lp_section")),   # header + dynamic dashboard (LD clumping only), or static PNG on older bundles
-          width = 9
+          uiOutput(ns("lp_section"))   # header + dynamic dashboard (LD clumping only), or static PNG on older bundles
         )
       )
     })
@@ -668,7 +674,10 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       colourpicker::updateColourInput(session, "mh_col_index",    value = "#006400")
     })
 
-    snp_assoc_lead_data <- reactive({
+    # Lead-variant table for the selected method and threshold. round_vals =
+    # FALSE keeps full precision for the CSV download; the on-screen table is
+    # rounded.
+    .lead_data <- function(round_vals = TRUE) {
       req(gwas_data(), input$clumping_type)
       g <- .pick_gwas("lead_gwas"); req(g)
       snp_assoc <- gd_read(gwas_data(), g, "snp_assoc")
@@ -685,10 +694,9 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
         ct <- cojo_lead_table(snp_assoc$cojo,
                               p_thr = as.numeric(input$pvalue_threshold),
                               hide_marginal_nonsig = !isFALSE(input$cojo_hide_marginal_ns))
-        for (cc in intersect(c("BETA", "SE", "bJ", "bJ_se", "LD_r"), names(ct$table)))
-          ct$table[[cc]] <- round(as.numeric(ct$table[[cc]]), 4)
-        for (cc in intersect(c("FREQ", "REF.FREQ"), names(ct$table)))
-          ct$table[[cc]] <- round(as.numeric(ct$table[[cc]]), 4)
+        if (round_vals)
+          for (cc in intersect(c("BETA", "SE", "bJ", "bJ_se", "LD_r", "FREQ", "REF.FREQ"), names(ct$table)))
+            ct$table[[cc]] <- round(as.numeric(ct$table[[cc]]), 4)
         attr(ct$table, "cojo_caption") <- cojo_caption(ct, as.numeric(input$pvalue_threshold))
         return(ct$table)
       }
@@ -713,16 +721,67 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
 
       snp_assoc_lead <- snp_assoc_lead[snp_assoc_lead$P < as.numeric(input$pvalue_threshold), ]
 
-      snp_assoc_lead$BETA <- round(snp_assoc_lead$BETA, 2)
-      snp_assoc_lead$SE <- round(snp_assoc_lead$SE, 2)
-      for (cc in c("FREQ", "REF.FREQ"))
-        if (cc %in% names(snp_assoc_lead))
-          snp_assoc_lead[[cc]] <- round(as.numeric(snp_assoc_lead[[cc]]), 4)
+      if (round_vals) {
+        snp_assoc_lead$BETA <- round(snp_assoc_lead$BETA, 2)
+        snp_assoc_lead$SE <- round(snp_assoc_lead$SE, 2)
+        for (cc in c("FREQ", "REF.FREQ"))
+          if (cc %in% names(snp_assoc_lead))
+            snp_assoc_lead[[cc]] <- round(as.numeric(snp_assoc_lead[[cc]]), 4)
+      }
 
       snp_assoc_lead <- snp_assoc_lead[order(snp_assoc_lead$CHR, snp_assoc_lead$BP), ]
 
       return(snp_assoc_lead)
+    }
+    snp_assoc_lead_data <- reactive(.lead_data(TRUE))
+
+    # ---- Table options: summary line, column chooser, CSV download ----
+    output$lead_opts_summary <- renderText({
+      req(input$clumping_type, input$pvalue_threshold)
+      method <- if (input$clumping_type == "cojo_analysis") "COJO" else "LD-based clumping"
+      thr <- if (isTRUE(as.numeric(input$pvalue_threshold) == 1e-5)) "1e-5" else "5e-8"
+      paste0(method, ", p < ", thr)
     })
+
+    # Columns of the current table; a reactiveVal so the chooser only re-renders
+    # when the column set changes (method switch), not on every data change.
+    lead_cols_all <- reactiveVal(NULL)
+    observe({
+      n <- tryCatch(names(snp_assoc_lead_data()), error = function(e) NULL)
+      if (!is.null(n) && !identical(n, isolate(lead_cols_all()))) lead_cols_all(n)
+    })
+    # Columns the user has hidden; the locus-extent columns start hidden.
+    lead_cols_hidden <- reactiveVal(c("NSNP", "LOCUS_START", "LOCUS_END"))
+    observeEvent(input$lead_cols, {
+      all <- lead_cols_all()
+      lead_cols_hidden(union(setdiff(lead_cols_hidden(), all), setdiff(all, input$lead_cols)))
+    }, ignoreNULL = FALSE, ignoreInit = TRUE)
+
+    output$lead_cols_ui <- renderUI({
+      all <- lead_cols_all(); req(all)
+      checkboxGroupInput(ns("lead_cols"), "Columns shown:", choices = all, inline = TRUE,
+                         selected = setdiff(all, isolate(lead_cols_hidden())))
+    })
+
+    # Columns to show / download: all but the hidden ones (all of them if the
+    # user unticks everything). Driven by lead_cols_hidden, not input$lead_cols,
+    # because the chooser sits in a collapsed box and isn't rendered until opened.
+    lead_cols_shown <- function(d) {
+      keep <- setdiff(names(d), lead_cols_hidden())
+      if (length(keep) == 0) names(d) else keep
+    }
+
+    output$lead_download <- downloadHandler(
+      filename = function() {
+        method <- if (identical(input$clumping_type, "cojo_analysis")) "cojo" else "ld_clumping"
+        thr <- if (isTRUE(as.numeric(input$pvalue_threshold) == 1e-5)) "1e-5" else "5e-8"
+        paste0(.pick_gwas("lead_gwas"), "_lead_variants_", method, "_p", thr, ".csv")
+      },
+      content = function(file) {
+        d <- as.data.frame(.lead_data(FALSE))
+        data.table::fwrite(d[, lead_cols_shown(d), drop = FALSE], file)
+      }
+    )
 
     # COJO can fail per chromosome when the number of independent genome-wide-significant
     # signals exceeds the LD reference sample size (~503, 1000 Genomes EUR). package_results
@@ -904,7 +963,8 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
     })
 
     output$snp_assoc_lead_table <- renderDataTable({
-      d <- snp_assoc_lead_data()
+      d <- as.data.frame(snp_assoc_lead_data())
+      d <- d[, lead_cols_shown(d), drop = FALSE]
       # Column indices are resolved by name (0-indexed) because the column set
       # differs between clumping (carries FREQ / REF.FREQ) and COJO.
       p_idx  <- match("P", names(d)) - 1L
@@ -1142,8 +1202,11 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
           header,
           uiOutput(ns("lp_status")),
           uiOutput(ns("lp_controls_ui")),
+          # Spinner while the (often slow) locus plot is drawn after a row click.
           tags$div(style = "max-width: 1100px;",
-                   plotOutput(ns("lp_plot"), height = "auto")),
+                   shinycssloaders::withSpinner(plotOutput(ns("lp_plot"), height = "auto"),
+                                                type = 6, color = "#14b8a6",
+                                                proxy.height = "300px")),
           uiOutput(ns("lp_legends")),
           tags$hr(),
           tags$h5("Gene association summary (genes in positional order)"),
@@ -1400,7 +1463,9 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       w <- max(640, 240 + 26 * dm$ngenes)   # min width holds the horizontal legend row
       h <- max(220, 90 + 24 * dm$nrows) + (if ((dm$nlegends %||% 0) > 0) 120 else 0)
       tags$div(style = "overflow-x: auto;",
-        plotOutput(ns("lp_grid"), width = paste0(w, "px"), height = paste0(h, "px")))
+        shinycssloaders::withSpinner(
+          plotOutput(ns("lp_grid"), width = paste0(w, "px"), height = paste0(h, "px")),
+          type = 6, color = "#14b8a6"))
     })
     output$lp_grid <- renderPlot({
       p <- lp_grid_build()
