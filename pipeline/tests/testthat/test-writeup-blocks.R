@@ -19,6 +19,7 @@ test_that("preprocessing paragraph describes strand-ambiguous variant handling w
   g <- fx_gwas_full()
   # no strand_check (runs before the ambiguous-variant split) -> no extra clause
   expect_false(grepl("A/T, C/G", methods_preprocessing(new_ctx(), g, NULL)))
+  g$snp_assoc$cojo <- fx_cojo(); g$snp_assoc$susie <- list(res = data.frame())  # both ran
   g$gwas_qc$cleaner_dat$val$strand_check <- list(call = "forward", frac = 0.0002,
     n_ambig_cleaned = 1200000, n_ambig_in_finemap = 1200000, ambig_finemap = TRUE)
   p <- methods_preprocessing(new_ctx(), g, NULL)
@@ -31,6 +32,13 @@ test_that("preprocessing paragraph describes strand-ambiguous variant handling w
   expect_true(grepl("strand was inconsistent", p))
   expect_true(grepl("no directional allele frequency", p))
   expect_true(grepl("not used in COJO or SuSiE fine-mapping", p))
+  # COJO / SuSiE not run -> strand reported, neither named
+  g2 <- g; g2$snp_assoc$cojo <- NULL; g2$snp_assoc$susie <- NULL
+  g2$gwas_qc$cleaner_dat$val$strand_check <- list(call = "forward", frac = 0,
+    n_ambig_cleaned = 1200000, n_ambig_in_finemap = 1200000, ambig_finemap = TRUE)
+  p <- methods_preprocessing(new_ctx(), g2, NULL)
+  expect_true(grepl("consistently on the reference strand", p))
+  expect_false(grepl("COJO|SuSiE", p))
   # none passed QC (reference without A/T, C/G SNPs) -> no clause
   g$gwas_qc$cleaner_dat$val$strand_check <- list(call = "forward", frac = 0,
     n_ambig_cleaned = 0, n_ambig_in_finemap = 0, ambig_finemap = TRUE)

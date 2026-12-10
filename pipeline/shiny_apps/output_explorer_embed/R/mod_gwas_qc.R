@@ -317,7 +317,7 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
         "variants that needed a strand flip (up to 1%: reference strand; at least 99%: ",
         "opposite strand). Strand-ambiguous (A/T, C/G) variants are always used for plots, ",
         "clumping, MAGMA and PoPS, and never for SMR, TWAS/PWAS or LDSC; this shows how many ",
-        "were also used in COJO and fine-mapping, which needs their strand. If the strand is ",
+        "are also eligible for COJO and fine-mapping (used if those are run), which need their strand. If the strand is ",
         "inconsistent, they are oriented one by one from reported allele frequency (MAF up to ",
         "0.4); this cannot repair a meta-analysis that combined cohorts on different strands."),
       "LDSC intercept (SE)" = paste0(

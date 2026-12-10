@@ -1357,7 +1357,7 @@ format_strand_check <- function(sc) {
     "Not assessed")
   n_fm <- if (is.null(sc$n_ambig_in_finemap)) 0 else sc$n_ambig_in_finemap
   paste0(call, frac, "; ", fmt_n(sc$n_ambig_cleaned), " A/T, C/G variants, ",
-         fmt_n(n_fm), " used in COJO/fine-mapping")
+         fmt_n(n_fm), " eligible for COJO/fine-mapping")
 }
 
 #' Per-GWAS LDSC SNP-heritability + LDSC intercept for the SNP-h² tab

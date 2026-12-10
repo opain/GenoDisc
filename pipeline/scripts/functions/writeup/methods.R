@@ -45,13 +45,13 @@ methods_preprocessing <- function(ctx, g, meta) {
     "minor-allele frequency (MAF) was below {fmt_num(maf, opt)}, or if the reported and ",
     "reference MAF differed by more than {fmt_num(maf_diff, opt)}; alleles were harmonised to ",
     "the reference and strand-ambiguous and duplicate variants resolved.",
-    "{build_clause}{count_clause}{.ambig_clause(v, opt)}"
+    "{build_clause}{count_clause}{.ambig_clause(v, opt, g)}"
   )
 }
 
 # Strand-ambiguous (A/T, C/G) variant handling, from <gwas>.cleaned.strand_check.json
 # (runs before it existed have none -> "").
-.ambig_clause <- function(v, opt) {
+.ambig_clause <- function(v, opt, g = NULL) {
   sc <- if (!is.null(v)) v$strand_check else NULL
   if (is.null(sc) || is.null(sc$n_ambig_cleaned)) return("")
   n_amb <- sc$n_ambig_cleaned
@@ -72,11 +72,17 @@ methods_preprocessing <- function(ctx, g, meta) {
       gstr(" The GWAS strand was inconsistent{frac_txt} and no directional allele frequency was available to orient ambiguous variants")
     },
     "")
-  fm <- if (isTRUE(sc$ambig_finemap) && n_fm > 0) {
-    gstr("{strand}, and the {fmt_int(n_fm)} ambiguous variants with an established strand were included in COJO and SuSiE fine-mapping.")
+  # Only name COJO / SuSiE when they ran in this job.
+  ran <- c(if (!is.null(pluck(g, "snp_assoc", "cojo"))) "COJO",
+           if (!is.null(pluck(g, "snp_assoc", "susie"))) "SuSiE fine-mapping")
+  meth <- paste(ran, collapse = " and "); meth_or <- paste(ran, collapse = " or ")
+  fm <- if (!nzchar(meth)) {
+    if (nzchar(strand)) paste0(strand, ".") else ""
+  } else if (isTRUE(sc$ambig_finemap) && n_fm > 0) {
+    gstr("{strand}, and the {fmt_int(n_fm)} ambiguous variants with an established strand were included in {meth}.")
   } else if (nzchar(strand)) {
-    gstr("{strand}; ambiguous variants were not used in COJO or SuSiE fine-mapping.")
-  } else " Ambiguous variants were not used in COJO or SuSiE fine-mapping."
+    gstr("{strand}; ambiguous variants were not used in {meth_or}.")
+  } else gstr(" Ambiguous variants were not used in {meth_or}.")
   paste0(base, fm)
 }
 
