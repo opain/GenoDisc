@@ -59,3 +59,20 @@ compute_lost_signal_loci <- function(removed_sig, retained, gw_thresh = 5e-8, ha
   loci <- rbindlist(loci_list)
   loci[order(lead_P)]
 }
+
+# Reported FREQ / INFO of each locus's lead removed variant, aligned row-for-row with `loci`, so the
+# viewer can show whether a variant would have failed the MAF / INFO filters anyway (e.g. variants
+# absent from the reference are often rare). Kept out of `loci` itself so viewers that read loci
+# by position are unaffected. NULL when the removed file carries neither column (older cleaner, or
+# an input without FREQ / INFO).
+lead_reported_qc <- function(loci, removed_sig) {
+  cols <- intersect(c('FREQ', 'INFO'), names(removed_sig))
+  if (length(cols) == 0 || is.null(loci) || nrow(loci) == 0) return(NULL)
+  rs <- as.data.table(removed_sig)[, c('CHR', 'BP', 'P', cols), with = FALSE]
+  rs[, `:=`(CHR = as.character(CHR), BP = as.numeric(BP))]
+  rs <- unique(rs, by = c('CHR', 'BP', 'P'))
+  key <- data.table(CHR = as.character(loci$CHR), BP = as.numeric(loci$lead_BP), P = loci$lead_P)
+  out <- rs[key, on = c('CHR', 'BP', 'P'), cols, with = FALSE]
+  setnames(out, cols, paste0('lead_', cols))
+  out[]
+}

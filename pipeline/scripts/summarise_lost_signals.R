@@ -102,6 +102,8 @@ lost_signals <- list(
   n_removed_sig        = nrow(removed_sig),
   counts_by_reason     = counts_by_reason,
   loci                 = loci,
+  # Reported FREQ / INFO of each locus's lead variant, row-aligned with loci (NULL if unavailable).
+  loci_lead_qc         = if (nrow(loci) > 0) lead_reported_qc(loci, removed_sig) else NULL,
   n_lost_signal_loci   = if (nrow(loci) > 0) sum(loci$lost_signal) else 0L
 )
 

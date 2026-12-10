@@ -237,7 +237,7 @@ chromosomes = config.get("chromosomes", list(range(1, 23)))
 # The sumstat_prep_i outputs added in rules/sumstat_qc.smk require this cleaner; do not apply
 # that rule change until this SHA is bumped (and the commit pushed), or dev runs will fail on
 # missing outputs.
-GENOUTILS_SHA = "06e1b10ff860e42d6b661e5108512d2809d80a13"  # strand-ambiguous resolution (--ambig_strand_resolve); was a93660a9713ead0e2b062d97356647a0c4b8bc31
+GENOUTILS_SHA = "3a5a021d899df685f54d99f3cfa30b032e13dcfd"  # removed-variant file carries reported FREQ/INFO; was 06e1b10ff860e42d6b661e5108512d2809d80a13 (strand-ambiguous resolution)
 LME4QTL_SHA = "0c173ea8d8386b205f62ad642698519a861650b4"
 
 ########

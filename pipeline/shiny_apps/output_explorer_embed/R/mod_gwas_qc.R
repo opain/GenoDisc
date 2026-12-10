@@ -579,7 +579,8 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
        colnames = TRUE, align = "lrr", rownames = FALSE)
 
     output$lost_loci <- DT::renderDT({
-      loci <- rawmh_qc()$lost_signals$loci
+      qc <- rawmh_qc()
+      loci <- qc$lost_signals$loci
       req(!is.null(loci) && nrow(loci) > 0)
       d <- as.data.frame(loci)
       d$reason      <- gd_reason_label(d$reason)
@@ -588,12 +589,25 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
       names(d) <- c("CHR", "Lead SNP", "Lead BP", "Lead P", "Reason",
                     "# removed", "# retained (±500kb)",
                     "# retained GW-sig", "Signal lost?")
+      # Reported MAF / INFO of each lead (newer bundles), inserted after Lead P.
+      lq <- gd_lost_lead_qc(qc$lost_signals)
+      if (!is.null(lq)) d <- data.frame(d[, 1:4], lq, d[, -(1:4)], check.names = FALSE)
       dt <- DT::datatable(
         d, rownames = FALSE, escape = TRUE, selection = "none",
         options = list(dom = "tp", paging = TRUE, pageLength = 10,
                        order = list(list(3, "asc"))))
-      DT::formatStyle(dt, "Signal lost?", target = "row",
+      dt <- DT::formatStyle(dt, "Signal lost?", target = "row",
         backgroundColor = DT::styleEqual("Yes", "#fdecea"))
+      # Bold values below the job's QC thresholds (from the cleaner log): such a
+      # variant would have been removed even if it had passed the earlier steps.
+      thr <- gd_qc_thresholds(qc$cleaner_dat$log)
+      if ("Lead MAF (reported)" %in% names(d) && !is.na(thr$maf))
+        dt <- DT::formatStyle(dt, "Lead MAF (reported)",
+          fontWeight = DT::styleInterval(thr$maf - 1e-12, c("bold", "normal")))
+      if ("Lead INFO" %in% names(d) && !is.na(thr$info))
+        dt <- DT::formatStyle(dt, "Lead INFO",
+          fontWeight = DT::styleInterval(thr$info - 1e-12, c("bold", "normal")))
+      dt
     })
 
     output$raw_manhattan_ui <- renderUI({
@@ -690,6 +704,12 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
         div(style = "max-width: 640px;", tableOutput(ns("removed_counts_tbl"))),
         if (n_sig > 0) tagList(
           h5("Approximate affected loci"),
+          if (!is.null(gd_lost_lead_qc(qc$lost_signals)))
+            p(style = "color: var(--gd-text-mute); max-width: 1000px;",
+              "Lead MAF (reported) and Lead INFO are the values reported in the GWAS for each ",
+              "locus's lead variant. Values in bold are below this job's QC thresholds, so the ",
+              "variant would have been removed by the MAF or INFO filter even if it had been in ",
+              "the reference panel."),
           div(style = "max-width: 1100px;", DT::DTOutput(ns("lost_loci")))
         ) else NULL
       )
@@ -718,6 +738,35 @@ gwasQcServer <- function(id, gwas_data, selected_gwas, gwas_list, config_flags,
     )
 
   })
+}
+
+# Reported MAF / INFO of each lost-signal locus's lead variant, row-aligned with
+# lost_signals$loci (lost_signals$loci_lead_qc, pipeline v1.10.0+). Columns that are
+# absent or entirely NA are dropped; NULL when there is nothing to show.
+gd_lost_lead_qc <- function(lost_signals) {
+  lq <- lost_signals$loci_lead_qc
+  if (is.null(lq) || nrow(lq) != nrow(lost_signals$loci)) return(NULL)
+  out <- list()
+  if (!is.null(lq$lead_FREQ) && any(!is.na(lq$lead_FREQ))) {
+    f <- as.numeric(lq$lead_FREQ)
+    out[["Lead MAF (reported)"]] <- round(pmin(f, 1 - f), 4)
+  }
+  if (!is.null(lq$lead_INFO) && any(!is.na(lq$lead_INFO)))
+    out[["Lead INFO"]] <- round(as.numeric(lq$lead_INFO), 3)
+  if (length(out) == 0) return(NULL)
+  as.data.frame(out, check.names = FALSE)
+}
+
+# The job's MAF and INFO QC thresholds, read from the cleaner log lines
+# "After removal of SNPs with reported MAF < x" / "... INFO < x" (NA if absent).
+gd_qc_thresholds <- function(log_lines) {
+  get <- function(re) {
+    hit <- regmatches(log_lines, regexpr(re, log_lines, perl = TRUE))
+    if (length(hit) == 0) return(NA_real_)
+    suppressWarnings(as.numeric(sub(re, "\\1", hit[1], perl = TRUE)))
+  }
+  list(maf  = get("removal of SNPs with reported MAF < ([0-9.eE+-]+)"),
+       info = get("removal of SNPs with INFO < ([0-9.eE+-]+)"))
 }
 
 # Vectorised, NA-safe isTRUE for a logical column (lost_signal may contain NA).

@@ -103,3 +103,23 @@ test_that("empty retained set flags every removed locus as lost", {
   expect_equal(loci$n_retained_in_window[1], 0L)
   expect_true(loci$lost_signal[1])
 })
+
+test_that("lead_reported_qc returns each lead's reported FREQ / INFO, row-aligned with loci", {
+  removed <- data.table(
+    SNP    = c("rs_lead", "rs_near", "rs_other"),
+    CHR    = c("21", "21", "22"),
+    BP     = c(34233898, 34233898 + 3e5, 5e6),
+    P      = c(2.6e-35, 1e-12, 5e-9),
+    reason = c("not_in_reference", "not_in_reference", "info"),
+    FREQ   = c(0.004, 0.3, 0.6),
+    INFO   = c(0.95, 0.99, 0.5))
+  loci <- compute_lost_signal_loci(removed, removed[0])
+  q <- lead_reported_qc(loci, removed)
+  expect_equal(nrow(q), nrow(loci))
+  expect_equal(q$lead_FREQ, c(0.004, 0.6))   # leads only, in loci order (by lead P)
+  expect_equal(q$lead_INFO, c(0.95, 0.5))
+  # only one of the columns present -> only that one returned
+  expect_equal(names(lead_reported_qc(loci, removed[, !"INFO"])), "lead_FREQ")
+  # neither present (older cleaner) -> NULL
+  expect_null(lead_reported_qc(loci, removed[, !c("FREQ", "INFO")]))
+})
