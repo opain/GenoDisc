@@ -74,3 +74,14 @@ test_that("cross-GWAS COJO loci use joint stats for marginally significant signa
   expect_equal(d$se[d$entity_id == "GENEA"], 0.007)
   expect_equal(d$p[d$entity_id == "GENEA"], 2e-10)
 })
+
+test_that("pc_only swaps in the protein-coding nearest gene and drops the companion column", {
+  d <- fx_cojo(); d$NearestGeneProteinCoding <- c("PCA", "PCB (+9kb)", "None")
+  off <- cojo_lead_table(d, hide_marginal_nonsig = FALSE)$table
+  on  <- cojo_lead_table(d, hide_marginal_nonsig = FALSE, pc_only = TRUE)$table
+  expect_equal(off$NearestGene, c("GENEA", "GENEB (+2kb)", "GENEC"))
+  expect_equal(on$NearestGene, c("PCA", "PCB (+9kb)", "None"))
+  expect_false("NearestGeneProteinCoding" %in% names(on))
+  # Older bundles without the column: option is a no-op.
+  expect_equal(cojo_lead_table(fx_cojo(), pc_only = TRUE)$table$NearestGene, c("GENEA", "GENEC"))
+})

@@ -612,6 +612,7 @@ ui <- fluidPage(
     .gd-details-body .checkbox label { white-space: nowrap; }
     /* Lead-variant table sizes to its columns; only the table scrolls sideways
        when it is wider than the panel. */
+    .gd-lead-table .dataTables_wrapper { width: fit-content; min-width: min(100%, 640px); max-width: 100%; }
     .gd-lead-table .gd-xscroll { clear: both; overflow-x: auto; max-width: 100%; }
     .gd-lead-table table.dataTable { width: auto !important; margin: 0; }
     .gd-lead-table table.dataTable th, .gd-lead-table table.dataTable td { white-space: nowrap; }

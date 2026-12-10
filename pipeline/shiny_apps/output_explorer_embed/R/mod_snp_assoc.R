@@ -691,7 +691,8 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
         req(snp_assoc$cojo)
         ct <- cojo_lead_table(snp_assoc$cojo,
                               p_thr = as.numeric(input$pvalue_threshold),
-                              hide_marginal_nonsig = !isFALSE(input$cojo_hide_marginal_ns))
+                              hide_marginal_nonsig = !isFALSE(input$cojo_hide_marginal_ns),
+                              pc_only = isTRUE(input$lead_pc_only))
         if (round_vals)
           for (cc in intersect(c("BETA", "SE", "bJ", "bJ_se", "LD_r", "FREQ", "REF.FREQ"), names(ct$table)))
             ct$table[[cc]] <- round(as.numeric(ct$table[[cc]]), 4)
@@ -920,7 +921,7 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
                  "A signal significant only jointly (often with a joint effect far larger than its ",
                  "marginal one) can be an artefact of LD differences between the GWAS sample and the ",
                  "LD reference panel, so these rows are flagged and hidden by default; untick the box ",
-                 "above the table to show them (highlighted).")))
+                 "in Table options to show them (highlighted).")))
       } else {
         items <- c(list(
           "Method (LD-based clumping)" = paste0(
@@ -940,19 +941,20 @@ snpAssocServer <- function(id, gwas_data, selected_gwas, config_flags,
       gd_legend(items, heading = "Column guide")
     })
 
-    # Protein-coding toggle for the lead-variant table — shown only for LD
-    # clumping and only when the bundle carries the NearestGeneProteinCoding
-    # column with data (older bundles / COJO have none).
+    # Protein-coding toggle for the lead-variant table (LD clumping or COJO) —
+    # shown only when that table carries the NearestGeneProteinCoding column
+    # with data (older bundles have none).
     output$lead_pc_ui <- renderUI({
       req(gwas_data(), input$clumping_type)
-      if (input$clumping_type != "ld_clumping") return(NULL)
       g <- .pick_gwas("lead_gwas"); req(g)
-      cl <- tryCatch(gd_read(gwas_data(), g, "snp_assoc")$clump, error = function(e) NULL)
+      sa <- tryCatch(gd_read(gwas_data(), g, "snp_assoc"), error = function(e) NULL)
+      cl <- if (identical(input$clumping_type, "cojo_analysis")) sa$cojo else sa$clump
       if (is.null(cl) || !("NearestGeneProteinCoding" %in% names(cl))) return(NULL)
       vals <- as.character(cl$NearestGeneProteinCoding)
       if (all(is.na(vals) | vals %in% c("", "NA"))) return(NULL)
       checkboxInput(ns("lead_pc_only"),
-                    "Restrict nearest gene to protein-coding genes", value = FALSE)
+                    "Restrict nearest gene to protein-coding genes",
+                    value = isTRUE(isolate(input$lead_pc_only)))
     })
 
     output$snp_assoc_lead_table <- renderDataTable({

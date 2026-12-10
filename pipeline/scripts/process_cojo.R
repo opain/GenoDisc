@@ -151,6 +151,36 @@ for(i in seq_len(nrow(ss_subset))){
 # On an empty table the nearest-gene loop above was skipped, so ensure the column still exists.
 if(!('NearestGene' %in% names(ss_subset))) ss_subset$NearestGene<-character(0)
 
+# Companion NearestGeneProteinCoding column (same rules as process_clump.R), so
+# the viewer's "Restrict nearest gene to protein-coding genes" option also works
+# for COJO. Prefer gene_biotype on the biomart table, else gene_locations.tsv.
+Genes_pc<-NULL
+if('gene_biotype' %in% names(biomart)){
+  Genes_pc<-biomart[biomart$gene_biotype == 'protein_coding',
+                    c('external_gene_name','chromosome_name','start_position','end_position')]
+} else {
+  loc_path<-paste0(resdir, '/data/biomart/gene_locations.tsv')
+  if(file.exists(loc_path)){
+    loc<-read.delim(loc_path, stringsAsFactors=FALSE)
+    loc<-loc[!is.na(loc$gene_biotype) & loc$gene_biotype == 'protein_coding',]
+    Genes_pc<-loc[,c('external_gene_name','chromosome_name','start_position','end_position')]
+  }
+}
+if(!is.null(Genes_pc)){
+  Genes_pc<-Genes_pc[!duplicated(Genes_pc),]
+  pc_string<-function(bp, chr){
+    gi<-Genes_pc[Genes_pc$start_position < (bp + window) & Genes_pc$end_position > (bp - window) & Genes_pc$chromosome_name == chr,]
+    if(nrow(gi) == 0) return('None')
+    inside<-bp > gi$start_position & bp < gi$end_position
+    dist<-ifelse(inside, 0, ifelse(bp < gi$start_position, gi$start_position - bp, bp - gi$end_position))
+    txt<-ifelse(dist == 0, gi$external_gene_name,
+                paste0(gi$external_gene_name, " (", ifelse(bp < gi$start_position, '-', '+'), round(dist/1000,2), "kb)"))
+    paste(txt[order(dist)], collapse=', ')
+  }
+  ss_subset$NearestGeneProteinCoding<-vapply(seq_len(nrow(ss_subset)),
+    function(i) pc_string(ss_subset$BP[i], ss_subset$CHR[i]), character(1))
+}
+
 # Write out results
 write.csv(ss_subset, paste0(outdir,'/results/',opt$gwas,'/',cojo_subdir,'/',opt$gwas,'.GW.',out_infix,'.clean.csv'), row.names=F, quote=T)
 

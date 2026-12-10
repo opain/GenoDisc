@@ -10,8 +10,12 @@
 
 COJO_MARGINAL_P <- 5e-8
 
-cojo_lead_table <- function(d, p_thr = 5e-8, hide_marginal_nonsig = TRUE) {
+cojo_lead_table <- function(d, p_thr = 5e-8, hide_marginal_nonsig = TRUE, pc_only = FALSE) {
   d <- data.table::as.data.table(d)
+  # Optional nearest PROTEIN-CODING gene (process_cojo.R companion column; absent
+  # in older bundles), swapped into the single NearestGene column.
+  if (isTRUE(pc_only) && "NearestGeneProteinCoding" %in% names(d))
+    d$NearestGene <- d$NearestGeneProteinCoding
   pj_col <- if ("pJ" %in% names(d)) "pJ" else "P"
   pj <- suppressWarnings(as.numeric(d[[pj_col]]))
   d <- d[!is.na(pj) & pj < p_thr]
