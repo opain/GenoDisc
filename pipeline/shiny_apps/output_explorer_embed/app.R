@@ -590,8 +590,15 @@ ui <- fluidPage(
        also fade the spinner, so fade only the old image instead. */
     .shiny-plot-output.recalculating { opacity: 1 !important; position: relative; min-height: 120px; }
     .shiny-plot-output.recalculating > img { opacity: 0.3; }
-    .shiny-plot-output.recalculating::after {
-      content: ''; position: absolute; top: 50%; left: 50%; z-index: 10;
+    /* Same spinner on a uiOutput with class gd-busy (e.g. one that prepares
+       data before creating a plot), so the wait is visible before the plot exists. */
+    .gd-busy.recalculating { opacity: 1 !important; position: relative; min-height: 200px; }
+    .gd-busy.recalculating > * { opacity: 0.3; }
+    .gd-busy.recalculating .shiny-plot-output.recalculating::after { display: none; }
+    .shiny-plot-output.recalculating::after,
+    .gd-busy.recalculating::after {
+      /* Mid-plot, but never more than 140px down so it stays in view on tall plots. */
+      content: ''; position: absolute; top: min(50%, 140px); left: 50%; z-index: 10;
       width: 42px; height: 42px; margin: -21px 0 0 -21px;
       border: 4px solid var(--gd-border); border-top-color: var(--gd-accent);
       border-radius: 50%; animation: gd-spin 0.8s linear infinite;

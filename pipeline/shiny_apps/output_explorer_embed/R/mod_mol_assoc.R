@@ -396,7 +396,7 @@ mol_assoc_single_ui <- function(ns) {
     uiOutput(ns("message_too_large_mol")),
     uiOutput(ns("message_no_genes_mol")),
     uiOutput(ns("message_no_positions_mol")),
-    uiOutput(ns("mol_assoc_plot.ui"))
+    uiOutput(ns("mol_assoc_plot.ui"), class = "gd-busy")  # spinner while the plot data are prepared (app.R)
   )
 }
 
