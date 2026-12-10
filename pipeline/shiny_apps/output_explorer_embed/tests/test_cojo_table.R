@@ -85,3 +85,11 @@ test_that("pc_only swaps in the protein-coding nearest gene and drops the compan
   # Older bundles without the column: option is a no-op.
   expect_equal(cojo_lead_table(fx_cojo(), pc_only = TRUE)$table$NearestGene, c("GENEA", "GENEC"))
 })
+
+test_that("older bundles: pc_only derives protein-coding genes from NearestGene", {
+  d <- fx_cojo(); d$NearestGene <- c("GENEA, RP11-1 (+3kb), PCX (-20kb)", "MIR1 (+2kb)", "GENEC")
+  t <- cojo_lead_table(d, hide_marginal_nonsig = FALSE, pc_only = TRUE,
+                       pc_symbols = c("GENEA", "PCX", "GENEC"))$table
+  expect_equal(t$NearestGene, c("GENEA, PCX (-20kb)", "None", "GENEC"))
+  expect_equal(nearest_gene_pc(c(NA, "None", "X (+1kb)"), "X"), c("None", "None", "X (+1kb)"))
+})

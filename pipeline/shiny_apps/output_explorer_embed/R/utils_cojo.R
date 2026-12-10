@@ -10,12 +10,32 @@
 
 COJO_MARGINAL_P <- 5e-8
 
-cojo_lead_table <- function(d, p_thr = 5e-8, hide_marginal_nonsig = TRUE, pc_only = FALSE) {
+# Protein-coding-only version of a NearestGene string ("SYMBOL (+12kb), ...",
+# all genes within the window, nearest first): keep entries whose symbol is in
+# pc_symbols, else 'None'. Equivalent to the pipeline's NearestGeneProteinCoding
+# column (identical on all SCZ clump + COJO leads); used for older bundles that
+# lack that column.
+nearest_gene_pc <- function(x, pc_symbols) {
+  vapply(as.character(x), function(s) {
+    if (is.na(s) || s %in% c("", "None", "NA")) return("None")
+    parts <- strsplit(s, ", ", fixed = TRUE)[[1]]
+    keep <- parts[sub(" \\(.*$", "", parts) %in% pc_symbols]
+    if (length(keep)) paste(keep, collapse = ", ") else "None"
+  }, character(1), USE.NAMES = FALSE)
+}
+
+cojo_lead_table <- function(d, p_thr = 5e-8, hide_marginal_nonsig = TRUE, pc_only = FALSE,
+                            pc_symbols = NULL) {
   d <- data.table::as.data.table(d)
-  # Optional nearest PROTEIN-CODING gene (process_cojo.R companion column; absent
-  # in older bundles), swapped into the single NearestGene column.
-  if (isTRUE(pc_only) && "NearestGeneProteinCoding" %in% names(d))
-    d$NearestGene <- d$NearestGeneProteinCoding
+  # Optional nearest PROTEIN-CODING gene, swapped into the single NearestGene
+  # column: the process_cojo.R companion column, or (older bundles) derived from
+  # NearestGene with the viewer's gene reference.
+  if (isTRUE(pc_only)) {
+    if ("NearestGeneProteinCoding" %in% names(d))
+      d$NearestGene <- d$NearestGeneProteinCoding
+    else if (length(pc_symbols) && "NearestGene" %in% names(d))
+      d$NearestGene <- nearest_gene_pc(d$NearestGene, pc_symbols)
+  }
   pj_col <- if ("pJ" %in% names(d)) "pJ" else "P"
   pj <- suppressWarnings(as.numeric(d[[pj_col]]))
   d <- d[!is.na(pj) & pj < p_thr]
